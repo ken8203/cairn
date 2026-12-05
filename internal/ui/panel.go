@@ -169,7 +169,9 @@ func (m *panel) key(k string) tea.Cmd {
 			m.b.steps, m.b.notes = m.app.loadSteps(m.b.name)
 			m.app.read(m.b)
 			m.layout()
-			return nil
+			// A refresh in flight may have read the trail before the tick; this one
+			// supersedes it.
+			return m.refresh(false)
 		}
 		return func() tea.Msg {
 			browser.New("", io.Discard, io.Discard).Browse(picked)
