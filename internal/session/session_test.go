@@ -14,6 +14,15 @@ import (
 	"github.com/ken8203/cairn/internal/trail"
 )
 
+func TestMain(m *testing.M) {
+	// Git exports these to hooks and `rebase -x`; left set, the tests' git calls
+	// would act on that repository instead of their temp ones (#22).
+	for _, k := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_PREFIX"} {
+		os.Unsetenv(k)
+	}
+	os.Exit(m.Run())
+}
+
 // newStore is a state dir in a temp dir, with a host that gives no label.
 func newStore(t *testing.T) Store {
 	t.Helper()

@@ -17,6 +17,11 @@ import (
 var buildDir string
 
 func TestMain(m *testing.M) {
+	// Git exports these to hooks and `rebase -x`; left set, the tests' git calls
+	// would act on that repository instead of their temp ones (#22).
+	for _, k := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_PREFIX"} {
+		os.Unsetenv(k)
+	}
 	code := m.Run()
 	if buildDir != "" {
 		os.RemoveAll(buildDir)
