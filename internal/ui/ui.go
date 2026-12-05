@@ -339,15 +339,12 @@ func (b *board) urls() []string {
 	return slices.Compact(urls)
 }
 
-// followed reports whether s is a worker step still waiting to be ticked.
-func (s step) followed() bool { return s.Kind == trail.WorkerStep && !s.Ticked }
-
 // workers are those of the trail's worker steps to ask about: all of them, or those still
 // followed. A ticked one is finished with, so as with a merged PR one answer is enough.
 func (a App) workers(b *board, all bool) []trail.Worker {
 	var out []trail.Worker
 	for _, s := range b.steps {
-		if s.Kind == trail.WorkerStep && (all || s.followed() || !a.Workers.Asked(s.Worker)) {
+		if s.Kind == trail.WorkerStep && (all || s.Followed() || !a.Workers.Asked(s.Worker)) {
 			out = append(out, s.Worker)
 		}
 	}

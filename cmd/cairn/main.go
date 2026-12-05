@@ -42,6 +42,8 @@ session that joins it. cairn's agent hook records the PRs each session touches.
                              "worker <host>/<name>" to follow a Rex session's status
   cairn link <n> <pr>        turn free-text step n into that PR once it's open
   cairn done <n>             tick (or untick) free-text or worker step n
+  cairn wait [--for <seconds>]   block until a worker on this session's trail has news,
+                             and print it as one JSON line; exit 124 after <seconds>
   cairn note <text>          append a note
   cairn edit [name]          open a trail in $EDITOR
   cairn watch [pane] [--dir <path>]   keep a pane's view on screen (the panel)
@@ -66,6 +68,9 @@ func main() {
 	}
 	if err := run(app, os.Args[1:]); err != nil {
 		fmt.Fprintf(os.Stderr, "cairn: %v\n", err)
+		if errors.Is(err, worker.ErrTimeout) {
+			os.Exit(124) // as timeout(1) does
+		}
 		os.Exit(1)
 	}
 }
@@ -154,12 +159,7 @@ func run(app ui.App, args []string) error {
 			}
 		}
 		if slices.Contains(args, "--json") {
-			b, err := json.Marshal(app.Data(found))
-			if err != nil {
-				return err
-			}
-			fmt.Println(string(b))
-			return nil
+			return printJSON(app.Data(found))
 		}
 		width := 0
 		if term.IsTerminal(os.Stdout.Fd()) {
@@ -211,6 +211,20 @@ func run(app ui.App, args []string) error {
 			return errors.New("usage: cairn done <step number>")
 		}
 		return trails.Tick(name, n)
+	case "wait":
+		name, err := trailOr()
+		if err != nil {
+			return err
+		}
+		limit, err := waitLimit(args[1:])
+		if err != nil {
+			return err
+		}
+		o, err := app.Workers.Wait(trails, name, limit)
+		if err != nil {
+			return err
+		}
+		return printJSON(o)
 	case "note":
 		name, err := trailOr()
 		if err != nil {
@@ -337,6 +351,16 @@ func run(app ui.App, args []string) error {
 	return nil
 }
 
+// printJSON prints v as one line of JSON.
+func printJSON(v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	fmt.Println(string(b))
+	return nil
+}
+
 // showTarget keeps explicit reads away from the caller's session and cwd.
 func showTarget(args []string) (target, dir string, explicit bool, err error) {
 	for _, a := range args {
@@ -414,6 +438,19 @@ func report(cs []setup.Check, asJSON bool) error {
 		return errors.New("some checks failed")
 	}
 	return nil
+}
+
+// waitLimit reads wait's arguments, nothing or --for <seconds>; zero is no limit.
+func waitLimit(args []string) (time.Duration, error) {
+	if len(args) == 0 {
+		return 0, nil
+	}
+	if len(args) == 2 && args[0] == "--for" {
+		if n, ok := stepNumber(args[1]); ok && n > 0 {
+			return time.Duration(n) * time.Second, nil
+		}
+	}
+	return 0, errors.New("usage: cairn wait [--for <seconds>]")
 }
 
 // recordOpts are record's arguments: --own, --session id, -C dir and -R repo anywhere

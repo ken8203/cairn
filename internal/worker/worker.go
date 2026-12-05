@@ -4,6 +4,7 @@ package worker
 
 import (
 	json "encoding/json/v2"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -75,8 +76,9 @@ func (c Cache) Status(w trail.Worker) Status {
 }
 
 // Refresh asks about the workers whose status is stale, or all of them with force: one
-// question per host, to the hosts at once.
-func (c Cache) Refresh(force bool, workers []trail.Worker) {
+// question per host, to the hosts at once. It returns what it found of those it asked
+// about.
+func (c Cache) Refresh(force bool, workers []trail.Worker) map[trail.Worker]Status {
 	stale := map[string][]string{} // names by host
 	for _, w := range workers {
 		if (force || !c.Fresh(w)) && !slices.Contains(stale[w.Host], w.Name) {
@@ -84,25 +86,38 @@ func (c Cache) Refresh(force bool, workers []trail.Worker) {
 		}
 	}
 	var wg sync.WaitGroup
+	var mu sync.Mutex
+	found := map[trail.Worker]Status{}
 	for host, names := range stale {
-		wg.Go(func() { c.fetch(host, names) })
+		wg.Go(func() {
+			got := c.fetch(host, names)
+			mu.Lock()
+			defer mu.Unlock()
+			maps.Copy(found, got)
+		})
 	}
 	wg.Wait()
+	return found
 }
 
-// fetch caches what a host says of its workers. Those it can't answer for are cached as
-// Unknown, so an unreachable host isn't asked again until TTL has passed.
-func (c Cache) fetch(host string, names []string) {
+// fetch asks a host about its workers, and caches and returns what it says. Those it
+// can't answer for are Unknown, so an unreachable host isn't asked again until TTL has
+// passed.
+func (c Cache) fetch(host string, names []string) map[trail.Worker]Status {
 	got, err := c.Query(host, names)
+	found := map[trail.Worker]Status{}
 	for _, name := range names {
 		s, ok := got[name]
 		if err != nil || !ok {
 			s = Status{State: Unknown}
 		}
-		file := c.file(trail.Worker{Host: host, Name: name})
+		w := trail.Worker{Host: host, Name: name}
+		found[w] = s
+		file := c.file(w)
 		b, err := json.Marshal(s)
 		if err == nil && os.MkdirAll(filepath.Dir(file), 0o755) == nil {
 			trail.WriteAtomic(file, b)
 		}
 	}
+	return found
 }
