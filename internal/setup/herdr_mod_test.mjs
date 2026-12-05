@@ -445,6 +445,19 @@ test('compact renders respect single-use elements in floating and dock modes and
 });
 
 
+test('worker steps show their line, and an unticked blocked one stands out', () => {
+  const h = harness();
+  h.mod.syncTarget();
+  const step = (n, state, done) => ({ n, kind: 'worker', state, done, text: 'devbox/w' + n + '  ' + state });
+  h.mod.data = { trail: { name: 'work', done: 1, total: 3, notes: [], steps: [
+    step(1, 'blocked', true), step(2, 'blocked', false), step(3, 'working', false),
+  ] }, prs: [] };
+  const body = h.mod.render(h.cx).nodes[1];
+  const texts = body.nodes.slice(1).map(row => row.nodes[2]);
+  assert.deepEqual(texts.map(t => t.nodes[0]), ['devbox/w1  blocked', 'devbox/w2  blocked', 'devbox/w3  working']);
+  assert.deepEqual(texts.map(t => t.attrs.text_color?.[0]), [undefined, 'blocked', undefined]);
+});
+
 test('hidden active-tab content is not chosen as a docking location', () => {
   const h = harness();
   const hidden = { id: 'hidden', type: 'block', hidden: true, content: { tab: 'active' } };

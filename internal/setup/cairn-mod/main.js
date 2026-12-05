@@ -353,11 +353,13 @@ export default class Cairn extends View {
       const next = trail.steps.find(step => !step.done);
       for (const step of trail.steps) {
         const marker = (step === next ? "▶ " : "  ") + step.n;
-        if (step.kind === "pr") body.child(this.pr(step, "step-" + step.n, refWidth, marker));
-        else body.child(h_flex().h(28).gap(10).items_center().flex_shrink_0()
+        if (step.kind === "pr") { body.child(this.pr(step, "step-" + step.n, refWidth, marker)); continue; }
+        const text = div().flex_1().min_w(0).truncate().child(step.text || "");
+        if (step.kind === "worker" && step.state === "blocked" && !step.done) text.text_color(colors.blocked);
+        body.child(h_flex().h(28).gap(10).items_center().flex_shrink_0()
           .child(div().w(34).text_color(colors.muted).child(marker))
           .child(div().w(14).text_color(step.done ? colors.done : colors.dim).child(step.done ? "✓" : "○"))
-          .child(div().flex_1().min_w(0).truncate().child(step.text || "")));
+          .child(text));
       }
       if (trail.notes.length) body.child(div().mt(16).mb(4).text_color(colors.muted).child("Notes"));
       for (const note of trail.notes) body.child(div().flex_shrink_0().text_color(colors.muted).child("· " + note));

@@ -110,8 +110,8 @@ func TestPanelScrollDoesNotReadFiles(t *testing.T) {
 
 func TestPanelKeys(t *testing.T) {
 	m := newPanel(t, 3, 20)
-	if cmd := press(m, "2"); cmd != nil {
-		t.Errorf("ticking returned a command")
+	if cmd := press(m, "2"); cmd == nil {
+		t.Errorf("ticking did not refresh")
 	}
 	if !strings.Contains(readTrail(t, m.app, "t"), "- [x] step 2\n") {
 		t.Errorf("step 2 not ticked:\n%s", readTrail(t, m.app, "t"))
@@ -127,6 +127,21 @@ func TestPanelKeys(t *testing.T) {
 	}
 	if cmd := press(m, "q"); cmd == nil || cmd() != tea.Quit() {
 		t.Error("q did not quit")
+	}
+}
+
+// A refresh running when a step is ticked read the trail before the tick, so it must not
+// put the old board back, where the same key would untick the step.
+func TestPanelTickDuringRefresh(t *testing.T) {
+	m := newPanel(t, 2, 20)
+	running := m.refresh(false)()
+	after := press(m, "1")
+	m.Update(running)
+	if !strings.Contains(m.View().Content, dim("✓ step 1")) {
+		t.Errorf("the tick was undone:\n%s", m.View().Content)
+	}
+	if _, next := m.Update(after()); next == nil || !strings.Contains(m.View().Content, dim("✓ step 1")) {
+		t.Errorf("after the tick's refresh, next %v:\n%s", next != nil, m.View().Content)
 	}
 }
 

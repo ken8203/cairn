@@ -2,9 +2,11 @@ package ui
 
 import (
 	json "encoding/json/v2"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -14,6 +16,7 @@ import (
 	"github.com/ken8203/cairn/internal/github"
 	"github.com/ken8203/cairn/internal/session"
 	"github.com/ken8203/cairn/internal/trail"
+	"github.com/ken8203/cairn/internal/worker"
 )
 
 // newApp points the views at temp state and cache dirs, with a Rex that knows no titles
@@ -32,6 +35,9 @@ func newApp(t *testing.T, known map[string]github.PR) App {
 				}
 			}
 			return got, nil
+		}},
+		Workers: worker.Cache{Dir: filepath.Join(dir, "cache", "cairn"), TTL: time.Minute, Query: func(string, []string) (map[string]worker.Status, error) {
+			return nil, errors.New("no Rex")
 		}},
 		Title: func(string) string { return "" },
 	}
@@ -106,7 +112,7 @@ func TestOwnersAcrossSessions(t *testing.T) {
 	pointTo(t, a, "gone", "s4") // a pane its host no longer knows
 	pointTo(t, a, "idle", "s9") // a pane whose session touched nothing here
 	// s5 last ran in no pane.
-	b := &board{key: "s1", touched: []string{mine}, steps: []step{{Step: trail.Step{PR: true, Value: url}}, {Step: trail.Step{PR: true, Value: mine}}}}
+	b := &board{key: "s1", touched: []string{mine}, steps: []step{{Step: trail.Step{Kind: trail.PRStep, Value: url}}, {Step: trail.Step{Kind: trail.PRStep, Value: mine}}}}
 	a.readOwners(b)
 	if got := b.owners[url]; got != "Pane A, Pane B" || b.owners[mine] != "" {
 		t.Errorf("owners = %q", b.owners)
@@ -117,7 +123,7 @@ func TestOwnersAcrossSessions(t *testing.T) {
 
 	// With only its own PRs on the trail, nobody is asked.
 	asked.Store(0)
-	b = &board{key: "s1", touched: []string{mine}, steps: []step{{Step: trail.Step{PR: true, Value: mine}}}}
+	b = &board{key: "s1", touched: []string{mine}, steps: []step{{Step: trail.Step{Kind: trail.PRStep, Value: mine}}}}
 	a.readOwners(b)
 	if asked.Load() != 0 || b.owners != nil {
 		t.Errorf("asked %d times for %q", asked.Load(), b.owners)
@@ -133,9 +139,44 @@ func TestListCountsSessions(t *testing.T) {
 	}
 	a.Sessions.Bind("s3", "u")
 	touch(t, a, "s4", "https://github.com/o/r/pull/1")
-	out := a.List()
+	out := a.List(false)
 	if !strings.Contains(out, dim("2 session(s)")) || !strings.Contains(out, dim("1 session(s)")) || strings.Contains(out, "pane") {
 		t.Errorf("ls:\n%s", out)
+	}
+}
+
+func TestListHidesFinished(t *testing.T) {
+	a := newApp(t, map[string]github.PR{
+		"https://github.com/o/r/pull/1": {Number: 1, State: "MERGED"},
+		"https://github.com/o/r/pull/2": {Number: 2, State: "CLOSED"},
+	})
+	writeTrail(t, a, "shipped", "# shipped\n\n- [ ] o/r#1\n- [ ] o/r#2\n- [x] release\n")
+	writeTrail(t, a, "ticked", "# ticked\n\n- [x] release\n")
+	writeTrail(t, a, "open", "# open\n\n- [x] release\n- [ ] flag\n")
+	writeTrail(t, a, "empty", "# empty\n\n## Notes\n")
+	// A PR never fetched, as one GitHub doesn't know, isn't done.
+	writeTrail(t, a, "unfetched", "# unfetched\n\n- [ ] o/r#404\n")
+
+	listed := func(out string) []string {
+		var names []string
+		for line := range strings.Lines(ansi.Strip(out)) {
+			if name, _, ok := strings.Cut(line, " "); ok && name != "finished" {
+				names = append(names, name)
+			}
+		}
+		slices.Sort(names)
+		return names
+	}
+	out := a.List(false)
+	if got := listed(out); !slices.Equal(got, []string{"empty", "open", "unfetched"}) {
+		t.Errorf("ls shows %q", got)
+	}
+	if !strings.HasSuffix(ansi.Strip(out), "\nfinished trails hidden: 2 (`cairn ls --all` shows them)\n") {
+		t.Errorf("ls:\n%s", out)
+	}
+	out = a.List(true)
+	if got := listed(out); !slices.Equal(got, []string{"empty", "open", "shipped", "ticked", "unfetched"}) || strings.Contains(out, "hidden") {
+		t.Errorf("ls --all:\n%s", out)
 	}
 }
 

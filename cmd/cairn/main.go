@@ -25,6 +25,7 @@ import (
 	"github.com/ken8203/cairn/internal/skills"
 	"github.com/ken8203/cairn/internal/trail"
 	"github.com/ken8203/cairn/internal/ui"
+	"github.com/ken8203/cairn/internal/worker"
 )
 
 const help = `Where each chain of work stands. A trail is an ordered checklist of PRs and free-text
@@ -33,11 +34,14 @@ session that joins it. cairn's agent hook records the PRs each session touches.
 
   cairn [show] [--json] [--dir <path>]   this session's trail, else this folder's, and the PRs it touched
   cairn show --pane <key> [--json] [--dir <path>]   read another pane without changing sessions
-  cairn ls                   every trail with its progress and next step
-  cairn use <name>           attach this session to a trail, creating it if needed
-  cairn add <step>...        append steps: owner/repo#n, a PR URL, or free text
+  cairn ls [--all]           every unfinished trail with its progress and next step;
+                             --all adds the finished ones
+  cairn use <name>           attach this session to a trail, creating it if needed;
+                             a name starts with a letter or digit
+  cairn add <step>...        append steps: owner/repo#n, a PR URL, free text, or
+                             "worker <host>/<name>" to follow a Rex session's status
   cairn link <n> <pr>        turn free-text step n into that PR once it's open
-  cairn done <n>             tick (or untick) free-text step n
+  cairn done <n>             tick (or untick) free-text or worker step n
   cairn note <text>          append a note
   cairn edit [name]          open a trail in $EDITOR
   cairn watch [pane] [--dir <path>]   keep a pane's view on screen (the panel)
@@ -66,7 +70,11 @@ func main() {
 	}
 }
 
-const ttl = 60 * time.Second
+// How long PR state and worker status are cached.
+const (
+	ttl       = 60 * time.Second
+	workerTTL = 15 * time.Second
+)
 
 // where is what doctor reports about the terminal and agent session cairn runs in.
 func where(app ui.App) setup.Env {
@@ -79,6 +87,7 @@ func newApp(home string) ui.App {
 	return ui.App{
 		Sessions: session.Store{Dir: home, Trails: trails, Tab: host.Tab, Label: host.Label, Holds: host.Holds},
 		Cache:    github.Cache{Dir: filepath.Join(home, "cache"), TTL: ttl, Query: github.Query},
+		Workers:  worker.Cache{Dir: filepath.Join(home, "cache"), TTL: workerTTL, Query: rexWorkers},
 		Title:    host.Title,
 		Dir:      host.Dir,
 		Spawn:    spawn,
@@ -160,7 +169,7 @@ func run(app ui.App, args []string) error {
 			fmt.Println(l)
 		}
 	case "ls":
-		fmt.Print(app.List())
+		fmt.Print(app.List(slices.Contains(args[1:], "--all")))
 	case "use":
 		if err := enter(agent); err != nil {
 			return err
@@ -308,12 +317,12 @@ func run(app ui.App, args []string) error {
 		}
 		return record(app, cmp.Or(as, pane()), o)
 	case "__refresh":
-		// The statusline's background refresh, holding the session's lock until done.
+		// A view's background refresh, holding the session's lock until done.
 		if len(args) < 2 {
 			return nil
 		}
 		defer app.Cache.Unlock(args[1])
-		app.Cache.Refresh(false, args[2:])
+		app.Refresh(args[2:])
 	case "doctor":
 		return report(setup.Doctor(where(app)), slices.Contains(args[1:], "--json"))
 	case "setup":
@@ -518,6 +527,19 @@ func add(app ui.App, name string, steps []string) error {
 		return fmt.Errorf("%s: no such PR", trail.Ref(unknown[0]))
 	}
 	return trails.Add(name, false, steps...)
+}
+
+// rexWorkers asks a Rex server about its sessions labelled names.
+func rexWorkers(server string, names []string) (map[string]worker.Status, error) {
+	got, err := host.RexWorkers(server, names)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]worker.Status{}
+	for name, s := range got {
+		out[name] = worker.Status(s)
+	}
+	return out, nil
 }
 
 // spawn starts `cairn <args>` from next to this executable, detached with its stdio on

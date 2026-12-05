@@ -209,6 +209,17 @@ func TestClaim(t *testing.T) {
 	if got, _ := s.claim(key, ""); got != "trail-01234567" {
 		t.Errorf("key name = %q", got)
 	}
+
+	// A derived name is made valid rather than refused, and passed over when nothing of
+	// it is left.
+	tab = ".env: fix"
+	if got, _ := s.claim(key, ""); got != "env-fix" {
+		t.Errorf("tab led by a dot = %q", got)
+	}
+	tab = "..."
+	if got, _ := s.claim(key, "_wip"); got != "wip" {
+		t.Errorf("branch led by an underscore = %q", got)
+	}
 }
 
 // gitRepo is a git repo with an origin remote and a commit on branch, and a worktree of

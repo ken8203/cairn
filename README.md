@@ -48,6 +48,7 @@ A trail is a plain Markdown file in `~/.cairn/trails/`, nothing more:
 
 - [ ] acme/api#120
 - [ ] acme/web#45
+- [ ] worker devbox/checkout-ios
 - [ ] release api 1.4
 - [ ] staging: enable CHECKOUT_V2
 
@@ -59,6 +60,10 @@ A trail is a plain Markdown file in `~/.cairn/trails/`, nothing more:
 A PR step counts as done once GitHub says merged or closed; any other step is ticked by
 hand. Edit the file however you like; cairn only rewrites the lines it changes.
 
+A step `worker <host>/<name>` follows an agent working in the Rex session `<name>` on
+`<host>`: the trail shows whether it is working, done, or blocked on a question, as the
+session's [program status](docs/reference.md#workers) says.
+
 ## Use
 
 Most of the time cairn stays out of your way. When an agent opens or pushes a PR, cairn's
@@ -68,14 +73,17 @@ that trail, and joins it with `cairn use <name>`. When you do want a hand on the
 
 ```
 cairn                  this session's trail, else this folder's, and the PRs it touched
-cairn ls               every trail with its progress and next step
+cairn ls [--all]       unfinished trails, or all, with their progress and next step
 cairn use <name>       attach this session to a trail, creating it if needed
-cairn add <step>...    append steps: owner/repo#n, a PR URL, or free text
+cairn add <step>...    append steps: owner/repo#n, a PR URL, free text, or
+                       "worker <host>/<name>"
 cairn link <n> <pr>    turn free-text step n into that PR once it's open
-cairn done <n>         tick (or untick) free-text step n
+cairn done <n>         tick (or untick) free-text or worker step n
 cairn note <text>      append a note
 cairn panel            open or close the trail beside this pane
 ```
+
+A trail's name starts with a letter or digit and uses letters, digits, `.`, `_` and `-`.
 
 `cairn --help` lists every command.
 

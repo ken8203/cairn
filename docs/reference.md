@@ -5,6 +5,7 @@ use; this picks up where it stops.
 
 - [Setup and doctor](#setup-and-doctor)
 - [Trails](#trails)
+- [Workers](#workers)
 - [Sessions](#sessions)
 - [State](#state)
 - [Folders](#folders)
@@ -47,12 +48,16 @@ matches the cairn it runs. The plugin's `cairn` skill only points the agent ther
 
 ## Trails
 
+A trail's name starts with a letter or digit and uses letters, digits, `.`, `_` and `-`.
+
 A step that starts with `owner/repo#n` is a PR step: it counts as done once GitHub says
-merged or closed. Any other step is free text, ticked by hand. Notes are dated
+merged or closed. A step that reads `worker <host>/<name>` is a [worker step](#workers).
+Any other step is free text. Worker and text steps are ticked by hand. Notes are dated
 `YYYY-MM-DD` (older ones `MM-DD`). Edit the file freely; cairn only rewrites the lines it
 changes.
 
-`cairn add` refuses a PR GitHub doesn't know. A step written before its PR exists
+`cairn add` refuses a PR GitHub doesn't know, and leaves out one the trail already has,
+so adding it again is safe. A step written before its PR exists
 becomes that PR with `cairn link <n> <pr>`, which also drops any other entry for it. A
 PR whose base branch is another step's head is shown as stacked, with a hint once that
 base has merged. Every row is numbered; the numbers are what `done` and `link` take. A
@@ -60,6 +65,49 @@ PR's ref is a link to it (OSC 8), blue and underlined.
 
 Writes take a lock and replace the trail atomically, so sessions adding steps at the same
 time don't lose one.
+
+`cairn ls` lists trails, most recently changed first. A finished trail, one with at least
+one step and every step done, is left out unless you pass `--all`; a last line counts the
+ones left out.
+
+## Workers
+
+A worker step follows an agent working somewhere else, in the Rex session labelled
+`<name>` on `<host>`, a `rex hosts` label or a Rex server's address:
+
+```markdown
+- [ ] worker devbox/checkout-ios
+```
+
+The line must read exactly so, with `<host>` and `<name>` made of letters, digits, `.`,
+`_` and `-`; anything else is a text step. A worker step is done only when you tick it with
+`cairn done <n>`: what its agent reports never ticks it.
+
+Its status comes from Rex program status, which any program can report on its terminal
+(OSC 7501). cairn asks each host about all its workers on the trail at once, running a Lua
+script it carries (`rex -S <host> do - --all`). From the records in the session's running
+terminals it takes the most pressing state, `blocked`, `error`, `working`, `done`, then
+`idle`, preferring among equals a record with a message, then the newest. Sessions that
+share a label count as one.
+
+| State | Meaning |
+| --- | --- |
+| `blocked` | waiting on someone, often with its question as the message |
+| `error`, `working`, `done` | as reported |
+| `idle` | as reported, or any state cairn doesn't know, or nothing reported yet |
+| `exited` | the session's programs have ended |
+| `gone` | no session has that label |
+| `unknown` | Rex couldn't be reached or failed, or the host hasn't answered yet |
+
+Views show a worker as `host/name  status`: `working 12m` or `idle 3h`, counting from that
+report, else the state and its message, as `blocked: which base branch?` or
+`done: PR #12 green at 3f2a1c9`. `blocked` is bold yellow.
+
+Statuses are cached for 15 seconds. `cairn`, `cairn show` (with `--json` too) and the
+statusline answer from the cache at once and ask about stale ones in the background, so a
+slow or unreachable host never holds them up; a worker nobody has asked about yet shows as
+`unknown`. The [TUI panel](#panel) asks as it refreshes. A ticked worker step is finished
+with: like a merged PR, it keeps the answer it has, until `r` in the panel asks again.
 
 ## Sessions
 
@@ -100,7 +148,9 @@ A session that touches a PR already on another trail does not join it. When a se
 without a trail opens or pushes its own PR, cairn starts a trail for it, named after the
 pane's tab when you named it, else the PR's branch, else the host's label (both above),
 else `trail-<key>`, with `-2`, `-3`, … added if that name is taken. A tab holds one piece
-of work, while a label such as a Rex session's is shared by every tab in it.
+of work, while a label such as a Rex session's is shared by every tab in it. A name from a
+tab, branch or label is made to fit rather than refused: other characters become `-`, the
+ones it can't start with are dropped, and a name with nothing left is passed over.
 
 ## State
 
@@ -113,6 +163,7 @@ All of cairn's state lives in `${CAIRN_HOME:-~/.cairn}`:
   panes/<pane-key>                     the last agent session that ran cairn in a pane
   hooked/<session>                     empty: this agent session ran cairn's SessionStart hook
   cache/prs/<owner>/<repo>/<n>.json    PR state from GitHub
+  cache/workers/<host>/<name>.json     worker status from Rex
 ```
 
 A session's file is
@@ -130,9 +181,9 @@ so a hook's record and an agent's `cairn use` don't lose each other's change.
 
 A pane's file holds one session id; it is what that pane's panel shows. Pointers
 untouched for 30 days are removed whenever another is written, and so are hook markers.
-PR state is cached for 60 seconds, shared by every cairn process. A merged PR is not
-asked about again, and a closed one, which may be reopened, after an hour; `r` in the
-panel asks about them all.
+PR state is cached for 60 seconds and [worker](#workers) status for 15, shared by every
+cairn process. A merged PR and a ticked worker are not asked about again, and a closed PR,
+which may be reopened, after an hour; `r` in the panel asks about every PR and worker.
 
 ## Folders
 
@@ -214,8 +265,10 @@ prints rather than through `cairn panel`.
 In a terminal without a pane API, `cairn panel` says so and exits 0. Each host CLI call
 times out after 10 seconds, and a failure is one line on stderr with exit 1.
 
-The TUI panel opens on the cached PR states and asks GitHub for the stale ones behind them,
-fits itself to its pane as it's resized, and refreshes every 60 seconds.
+The TUI panel opens on the cached PR and worker states and asks for the stale ones behind
+them, fits itself to its pane as it's resized, and refreshes every 60 seconds, or every 15
+while its trail has an unticked worker step. Its number keys tick a worker step as they do
+a text step.
 
 ### Herdr.app panel
 
@@ -311,7 +364,8 @@ same terminal key. Folder fallback uses that terminal's live cwd; an unknown cwd
 folder fallback instead of reusing an old folder. Each copy runs one request at a time
 and discards replies from an older open, folder or unavailable source. All trail, PR
 and CI logic remains in `cairn show --pane ... --json`;
-GitHub cache expiry and background refresh work as usual. PR links open only validated
+cache expiry and background refresh work as usual. A worker step shows its `text`, in the
+blocked color while it is blocked. PR links open only validated
 GitHub HTTPS URLs. The native panel is read-only; use the CLI to edit trails.
 
 For remote terminals, the mod runs `cairn` through Herdr's `exec` on that machine,
@@ -323,15 +377,15 @@ never the local machine's. Missing cwd means no folder fallback.
 
 `cairn show --json` (or `cairn --json`) prints this session's trail as one JSON object,
 for panels and tools. Like the statusline, it answers from the cache at once, refreshes
-stale PRs in the background, and run without the agent's session id, follows the pane to
-the session last run there, then the folder.
+stale PRs and workers in the background, and run without the agent's session id, follows
+the pane to the session last run there, then the folder.
 
 ```json
 {
   "trail": {
     "name": "checkout-v2",
     "done": 1,
-    "total": 3,
+    "total": 4,
     "steps": [
       {"n": 1, "kind": "pr", "done": true, "ref": "acme/api#120",
        "url": "https://github.com/acme/api/pull/120", "title": "Add the checkout API",
@@ -339,7 +393,10 @@ the session last run there, then the folder.
       {"n": 2, "kind": "pr", "done": false, "ref": "acme/api#121",
        "url": "https://github.com/acme/api/pull/121", "title": "Retry failed checkouts",
        "state": "open", "ci": "pending", "stacked_on": "acme/api#120"},
-      {"n": 3, "kind": "text", "text": "release api 1.4", "done": false}
+      {"n": 3, "kind": "worker", "text": "devbox/checkout-ios  blocked: which base branch?",
+       "done": false, "state": "blocked", "host": "devbox", "name": "checkout-ios",
+       "message": "which base branch?", "since": "2026-11-03T10:00:00.5Z"},
+      {"n": 4, "kind": "text", "text": "release api 1.4", "done": false}
     ],
     "notes": ["2026-11-02 #120 waiting on review"]
   },
@@ -356,11 +413,15 @@ the session last run there, then the folder.
 - `via` is how the trail was found: `session` (its own), `pane` (the session the pane
   last ran) or `dir` (the folder, `--dir` or the cwd; see [Folders](#folders)). It is
   left out when `trail` is `null`.
-- A step's `kind` is `pr` or `text`. A text step has `text`; a PR step has `ref`
+- A step's `kind` is `pr`, `worker` or `text`. A text step has `text`; a PR step has `ref`
   (`owner/repo#n`), `url`, `title`, `state` and `ci`, and `stacked_on`, the `ref` of the
   step whose head is its base, when it is stacked.
-- `state` is `open`, `draft`, `merged`, `closed`, or `unknown` before GitHub has
+- A PR's `state` is `open`, `draft`, `merged`, `closed`, or `unknown` before GitHub has
   answered, when `title` is left out; `ci` is `none`, `pending`, `pass` or `fail`.
+- A [worker](#workers) step has `host`, `name` and `state` (`blocked`, `error`,
+  `working`, `done`, `idle`, `exited`, `gone` or `unknown`); `message`, left out when
+  empty; and `since`, when the report behind `state` arrived, left out when unknown. Its
+  `text` is the line views show for it, and its `done` says only whether it is ticked.
 - `prs` are the PRs the session touched that aren't on its trail, each like a PR step's
   PR, and `[]` when there are none.
 
@@ -377,7 +438,8 @@ Fields may be added; existing ones keep their meaning.
 ## Statusline
 
 `cairn statusline` prints the session's trail, its progress and next step (or, without a
-trail, the open PRs the session touched). It answers from the cache at once and refreshes
-stale PRs in the background, one refresh per session at a time. Run without the agent's
+trail, the open PRs the session touched); a [worker](#workers) as the next step comes with
+its status. It answers from the cache at once and refreshes stale PRs and workers in the
+background, one refresh per session at a time. Run without the agent's
 session id, it follows the pane to the session last run there, as the panel does; without
 a trail either way, it shows the trail of its cwd's folder.

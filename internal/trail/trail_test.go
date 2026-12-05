@@ -59,6 +59,8 @@ func TestAdd(t *testing.T) {
 			"# t\n\n- [ ] a\n- [ ] b\n\n## Notes\n\n- 11-02 hi\n"},
 		{"no steps and no notes", "# t\n", false, []string{"a"},
 			"# t\n\n- [ ] a\n"},
+		{"a PR the trail has is not added again", sample, false, []string{"o/r#1", "https://github.com/o/r/pull/1/files", "release", "o/r#9", "o/r#9"},
+			"# t\n\n- [ ] o/r#1\n- [x] release\n- [ ] flag on\n- [ ] release\n- [ ] o/r#9\n\n## Notes\n\n- 11-02 hi\n"},
 		{"URL as a ref, control characters stripped", sample, false, []string{"https://github.com/o/r/pull/9/files", "be\x07ll\x1b"},
 			"# t\n\n- [ ] o/r#1\n- [x] release\n- [ ] flag on\n- [ ] o/r#9\n- [ ] bell\n\n## Notes\n\n- 11-02 hi\n"},
 	}
@@ -73,6 +75,23 @@ func TestAdd(t *testing.T) {
 				t.Errorf("got\n%s\nwant\n%s", got, tt.want)
 			}
 		})
+	}
+}
+
+// A file with nothing new to take keeps its time, which orders ls and folder lookup.
+func TestAddNothingNew(t *testing.T) {
+	s := Store{Dir: t.TempDir()}
+	writeTrail(t, s, "t", sample)
+	before := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(s.File("t"), before, before); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Add("t", false, "o/r#1"); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(s.File("t"))
+	if err != nil || !fi.ModTime().Equal(before) || readTrail(t, s, "t") != sample {
+		t.Errorf("rewritten at %v: %q", fi.ModTime(), readTrail(t, s, "t"))
 	}
 }
 
@@ -175,9 +194,9 @@ func TestStepsAndNotes(t *testing.T) {
 	s := Store{Dir: t.TempDir()}
 	writeTrail(t, s, "t", "# t\n\n- [ ] o/r#1 with words\n- [X] done\nnot a step\n- [ ] \x07bell\n\n## Notes\n\n- a\x07\n  \n- b\n")
 	want := []Step{
-		{PR: true, Value: "https://github.com/o/r/pull/1"},
-		{Ticked: true, Value: "done"},
-		{Value: "\x07bell"},
+		{Kind: PRStep, Value: "https://github.com/o/r/pull/1"},
+		{Kind: TextStep, Ticked: true, Value: "done"},
+		{Kind: TextStep, Value: "\x07bell"},
 	}
 	steps, notes := s.Load("t")
 	if !slices.Equal(steps, want) {
@@ -185,6 +204,61 @@ func TestStepsAndNotes(t *testing.T) {
 	}
 	if !slices.Equal(notes, []string{"- a", "- b"}) {
 		t.Errorf("notes = %q", notes)
+	}
+}
+
+func TestWorkerSteps(t *testing.T) {
+	for line, want := range map[string]Worker{
+		"worker outpost/ds-claims":     {Host: "outpost", Name: "ds-claims"},
+		"worker dev.box_1/fix.login_2": {Host: "dev.box_1", Name: "fix.login_2"},
+	} {
+		if got, ok := ParseWorker(line); !ok || got != want || got.Step() != line {
+			t.Errorf("ParseWorker(%q) = %+v, %v", line, got, ok)
+		}
+	}
+	// Anything else stays a text step.
+	s := Store{Dir: t.TempDir()}
+	text := []string{
+		"worker outpost", "worker outpost/", "worker /x", "worker outpost/a/b",
+		"worker outpost/x y", "worker outpost/x ", "worker  outpost/x", "Worker outpost/x",
+		"ask worker outpost/x", "worker me@outpost/x", "worker outpost:7297/x",
+	}
+	writeTrail(t, s, "t", "# t\n\n- [x] worker outpost/ds\n- [ ] "+strings.Join(text, "\n- [ ] ")+"\n")
+	steps, _ := s.Load("t")
+	want := Step{Kind: WorkerStep, Ticked: true, Value: "worker outpost/ds", Worker: Worker{Host: "outpost", Name: "ds"}}
+	if len(steps) != len(text)+1 || steps[0] != want {
+		t.Fatalf("steps = %+v", steps)
+	}
+	for _, st := range steps[1:] {
+		if st.Kind != TextStep {
+			t.Errorf("%q is a %s step", st.Value, st.Kind)
+		}
+	}
+	// A worker step is done only when ticked, by hand like a text step.
+	if err := s.Tick("t", 1); err != nil {
+		t.Fatal(err)
+	}
+	if steps, _ := s.Load("t"); steps[0].Ticked {
+		t.Errorf("still ticked: %+v", steps[0])
+	}
+}
+
+func TestValidName(t *testing.T) {
+	for name, want := range map[string]bool{
+		"checkout-v2": true,
+		"1.4_release": true,
+		"a":           true,
+		"-flag":       false,
+		".hidden":     false,
+		"_wip":        false,
+		"..":          false,
+		"a b":         false,
+		"a/b":         false,
+		"":            false,
+	} {
+		if got := ValidName(name); got != want {
+			t.Errorf("ValidName(%q) = %v", name, got)
+		}
 	}
 }
 

@@ -14,6 +14,7 @@ import (
 	"github.com/ken8203/cairn/internal/github"
 	"github.com/ken8203/cairn/internal/trail"
 	"github.com/ken8203/cairn/internal/ui"
+	"github.com/ken8203/cairn/internal/worker"
 )
 
 // testApp points cairn at temp state and cache dirs, outside any agent session or pane, with
@@ -31,6 +32,7 @@ func testApp(t *testing.T, known map[string]github.PR) ui.App {
 	app.Sessions.Tab = func() string { return "" }
 	app.Sessions.Label = func() string { return "" }
 	app.Sessions.Holds = func(string) bool { return true }
+	app.Workers.Query = func(string, []string) (map[string]worker.Status, error) { return nil, errors.New("no Rex") }
 	app.Cache.Query = func(urls []string) (map[string]github.PR, error) {
 		got := map[string]github.PR{}
 		for _, u := range urls {
@@ -211,6 +213,23 @@ func TestAddRefusesUnknownPR(t *testing.T) {
 	}
 }
 
+// A coordinator adds a worker's PR again after each of its rounds.
+func TestAddPRAgain(t *testing.T) {
+	url := trail.URL("o/r#1")
+	app := testApp(t, map[string]github.PR{url: {Number: 1, State: "OPEN"}})
+	writeTrail(t, app, "t", sample)
+	app.Sessions.Bind("s1", "t")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "s1")
+	for _, arg := range []string{"o/r#1", url} {
+		if err := run(app, []string{"add", arg}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := readTrail(t, app, "t"); got != sample {
+		t.Errorf("trail:\n%s", got)
+	}
+}
+
 func TestCLIErrors(t *testing.T) {
 	known := map[string]github.PR{}
 	app := testApp(t, known)
@@ -222,7 +241,8 @@ func TestCLIErrors(t *testing.T) {
 		{"", []string{"show"}, "not in an agent session or a pane"},
 		{"s1", []string{"add", "x"}, "this session has no trail; run `cairn use <name>` first"},
 		{"s1", []string{"use"}, "usage: cairn use <name>"},
-		{"s1", []string{"use", "a b"}, "trail names use letters, digits, '.', '_' and '-'"},
+		{"s1", []string{"use", "a b"}, "trail names start with a letter or digit and use letters, digits, '.', '_' and '-'"},
+		{"s1", []string{"use", ".hidden"}, "trail names start with a letter or digit and use letters, digits, '.', '_' and '-'"},
 		{"", []string{"edit"}, "usage: cairn edit <name>"},
 		{"", []string{"nope"}, "unknown command 'nope'; see `cairn --help`"},
 	}
