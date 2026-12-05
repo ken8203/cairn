@@ -364,7 +364,8 @@ same terminal key. Folder fallback uses that terminal's live cwd; an unknown cwd
 folder fallback instead of reusing an old folder. Each copy runs one request at a time
 and discards replies from an older open, folder or unavailable source. All trail, PR
 and CI logic remains in `cairn show --pane ... --json`;
-GitHub cache expiry and background refresh work as usual. PR links open only validated
+cache expiry and background refresh work as usual. A worker step shows its `text`, in the
+blocked color while it is blocked. PR links open only validated
 GitHub HTTPS URLs. The native panel is read-only; use the CLI to edit trails.
 
 For remote terminals, the mod runs `cairn` through Herdr's `exec` on that machine,
