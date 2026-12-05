@@ -211,6 +211,23 @@ func TestAddRefusesUnknownPR(t *testing.T) {
 	}
 }
 
+// A coordinator adds a worker's PR again after each of its rounds.
+func TestAddPRAgain(t *testing.T) {
+	url := trail.URL("o/r#1")
+	app := testApp(t, map[string]github.PR{url: {Number: 1, State: "OPEN"}})
+	writeTrail(t, app, "t", sample)
+	app.Sessions.Bind("s1", "t")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "s1")
+	for _, arg := range []string{"o/r#1", url} {
+		if err := run(app, []string{"add", arg}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := readTrail(t, app, "t"); got != sample {
+		t.Errorf("trail:\n%s", got)
+	}
+}
+
 func TestCLIErrors(t *testing.T) {
 	known := map[string]github.PR{}
 	app := testApp(t, known)

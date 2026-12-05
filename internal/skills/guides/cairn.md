@@ -63,7 +63,8 @@ Don't create a trail for one-off work with a single PR; the hook records it anyw
 - Touching a PR that is already on another session's trail never moves this session to
   that trail. `cairn use <name>` is the only way to share one.
 - A PR whose base branch is another step's head is shown as stacked.
-- `cairn add` refuses a PR GitHub doesn't know.
+- `cairn add` refuses a PR GitHub doesn't know. Adding a PR the trail already has does
+  nothing.
 - Trails are Markdown files in `~/.cairn/trails/` (`$CAIRN_HOME/trails/`); the user may
   edit them with `cairn edit`.
 - A folder finds its trail by a PR on it whose head is the folder's branch, or by a

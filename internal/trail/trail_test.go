@@ -59,6 +59,8 @@ func TestAdd(t *testing.T) {
 			"# t\n\n- [ ] a\n- [ ] b\n\n## Notes\n\n- 11-02 hi\n"},
 		{"no steps and no notes", "# t\n", false, []string{"a"},
 			"# t\n\n- [ ] a\n"},
+		{"a PR the trail has is not added again", sample, false, []string{"o/r#1", "https://github.com/o/r/pull/1/files", "release", "o/r#9", "o/r#9"},
+			"# t\n\n- [ ] o/r#1\n- [x] release\n- [ ] flag on\n- [ ] release\n- [ ] o/r#9\n\n## Notes\n\n- 11-02 hi\n"},
 		{"URL as a ref, control characters stripped", sample, false, []string{"https://github.com/o/r/pull/9/files", "be\x07ll\x1b"},
 			"# t\n\n- [ ] o/r#1\n- [x] release\n- [ ] flag on\n- [ ] o/r#9\n- [ ] bell\n\n## Notes\n\n- 11-02 hi\n"},
 	}
@@ -73,6 +75,23 @@ func TestAdd(t *testing.T) {
 				t.Errorf("got\n%s\nwant\n%s", got, tt.want)
 			}
 		})
+	}
+}
+
+// A file with nothing new to take keeps its time, which orders ls and folder lookup.
+func TestAddNothingNew(t *testing.T) {
+	s := Store{Dir: t.TempDir()}
+	writeTrail(t, s, "t", sample)
+	before := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(s.File("t"), before, before); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Add("t", false, "o/r#1"); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(s.File("t"))
+	if err != nil || !fi.ModTime().Equal(before) || readTrail(t, s, "t") != sample {
+		t.Errorf("rewritten at %v: %q", fi.ModTime(), readTrail(t, s, "t"))
 	}
 }
 

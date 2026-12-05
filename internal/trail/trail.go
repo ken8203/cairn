@@ -139,7 +139,7 @@ func Lock(file string) (unlock func(), err error) {
 }
 
 // update rewrites an existing trail's lines under its lock, replacing the file
-// atomically.
+// atomically; an edit that returns no lines leaves it alone.
 func (s Store) update(name string, edit func([]string) ([]string, error)) error {
 	unlock, err := s.lock(name)
 	if err != nil {
@@ -153,7 +153,7 @@ func (s Store) update(name string, edit func([]string) ([]string, error)) error 
 	if err != nil {
 		return err
 	}
-	if lines, err = edit(lines); err != nil {
+	if lines, err = edit(lines); err != nil || lines == nil {
 		return err
 	}
 	return WriteAtomic(s.File(name), []byte(strings.Join(lines, "\n")+"\n"))
@@ -238,22 +238,33 @@ func (s Store) URLs(name string) []string {
 // Add creates the trail if needed and inserts steps after the last step, or with next
 // ahead of the first unticked free-text step, behind the PRs already there so they stay
 // in the order they were opened; always ahead of the notes. Each step is owner/repo#n, a
-// PR URL (written as its ref) or free text.
+// PR URL (written as its ref) or free text. A PR the trail already has is not added
+// again.
 func (s Store) Add(name string, next bool, steps ...string) error {
 	if _, err := s.Create(name); err != nil {
 		return err
 	}
-	var add []string
-	for _, st := range steps {
-		st = Clean(st)
-		if u := LeadingURL(st); u != "" {
-			st = Ref(u)
+	return s.update(name, func(lines []string) ([]string, error) {
+		has := map[string]bool{} // PR refs on the trail or about to be
+		for _, m := range stepLines(lines) {
+			has[refPattern.FindString(m[2])] = true
 		}
-		if st != "" {
+		var add []string
+		for _, st := range steps {
+			st = Clean(st)
+			if u := LeadingURL(st); u != "" {
+				st = Ref(u)
+			}
+			ref := refPattern.FindString(st)
+			if st == "" || ref != "" && has[ref] {
+				continue
+			}
+			has[ref] = true
 			add = append(add, "- [ ] "+st)
 		}
-	}
-	return s.update(name, func(lines []string) ([]string, error) {
+		if len(add) == 0 {
+			return nil, nil
+		}
 		insertAt, before := -1, -1
 		notesAt := slices.IndexFunc(lines, isNotes)
 		for i, m := range stepLines(lines) {

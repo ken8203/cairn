@@ -54,7 +54,8 @@ merged or closed. Any other step is free text, ticked by hand. Notes are dated
 `YYYY-MM-DD` (older ones `MM-DD`). Edit the file freely; cairn only rewrites the lines it
 changes.
 
-`cairn add` refuses a PR GitHub doesn't know. A step written before its PR exists
+`cairn add` refuses a PR GitHub doesn't know, and leaves out one the trail already has,
+so adding it again is safe. A step written before its PR exists
 becomes that PR with `cairn link <n> <pr>`, which also drops any other entry for it. A
 PR whose base branch is another step's head is shown as stacked, with a hint once that
 base has merged. Every row is numbered; the numbers are what `done` and `link` take. A

@@ -389,9 +389,6 @@ func (s Store) Record(key, url string, own bool, head string, at Place) error {
 			return err
 		}
 	}
-	if slices.Contains(s.Trails.URLs(name), url) {
-		return nil
-	}
 	return s.Trails.Add(name, true, url)
 }
 
