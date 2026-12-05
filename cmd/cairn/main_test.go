@@ -14,6 +14,7 @@ import (
 	"github.com/ken8203/cairn/internal/github"
 	"github.com/ken8203/cairn/internal/trail"
 	"github.com/ken8203/cairn/internal/ui"
+	"github.com/ken8203/cairn/internal/worker"
 )
 
 // testApp points cairn at temp state and cache dirs, outside any agent session or pane, with
@@ -31,6 +32,7 @@ func testApp(t *testing.T, known map[string]github.PR) ui.App {
 	app.Sessions.Tab = func() string { return "" }
 	app.Sessions.Label = func() string { return "" }
 	app.Sessions.Holds = func(string) bool { return true }
+	app.Workers.Query = func(string, []string) (map[string]worker.Status, error) { return nil, errors.New("no Rex") }
 	app.Cache.Query = func(urls []string) (map[string]github.PR, error) {
 		got := map[string]github.PR{}
 		for _, u := range urls {

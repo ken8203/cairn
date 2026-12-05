@@ -26,9 +26,10 @@ gh, an API call) are not seen: add those PRs yourself.
 cairn                  this session's trail and the PRs it touched
 cairn ls [--all]       unfinished trails, or all, with their progress and next step
 cairn use <name>       attach this session to a trail, creating it if needed
-cairn add <step>...    append steps: owner/repo#n, a PR URL, or free text
+cairn add <step>...    append steps: owner/repo#n, a PR URL, free text, or
+                       "worker <host>/<name>"
 cairn link <n> <pr>    turn free-text step n into that PR once it's open
-cairn done <n>         tick (or untick) free-text step n
+cairn done <n>         tick (or untick) free-text or worker step n
 cairn note <text>      append a dated note
 ```
 
@@ -46,6 +47,11 @@ digit and uses letters, digits, `.`, `_` and `-`.
   staging"`. Tick them with `cairn done <n>` once they're actually done.
 - Planned a PR before opening it? Add it as text, then `cairn link <n> <pr>` once it
   exists.
+- A step `worker <host>/<name>` follows an agent working in that Rex session, and `cairn`
+  shows its live status, such as `blocked: <question>` or `done: <summary>`. `delegate`
+  maintains these steps itself: don't add, tick or link the ones for its workers. Add one
+  yourself only for a worker you started another way, and tick it once you're finished
+  with that worker. A `blocked` worker is waiting for an answer.
 - Use `cairn note` for what the next session needs: who is reviewing, what is blocked.
 - Run `cairn` to check where things stand before reporting progress.
 - When the user asks to see the trail, run `cairn panel`; when you need it as data, run
@@ -58,8 +64,13 @@ Don't create a trail for one-off work with a single PR; the hook records it anyw
 
 ## Details
 
-- A PR step counts as done once GitHub says merged or closed; free-text steps only when
-  ticked.
+- A PR step counts as done once GitHub says merged or closed; free-text and worker steps
+  only when ticked.
+- A worker's status is `blocked`, `error`, `working`, `done` or `idle` as its programs
+  report it through Rex, `exited` once the session's program has ended, `gone` without
+  that session, or `unknown` when the host can't be reached. It is cached for 15 seconds
+  and refreshed in the background, so right after adding one `cairn` shows `unknown`; run
+  it again.
 - Touching a PR that is already on another session's trail never moves this session to
   that trail. `cairn use <name>` is the only way to share one.
 - A PR whose base branch is another step's head is shown as stacked.

@@ -4,6 +4,7 @@
 //
 //	- [ ] owner/repo#123        PR step: done once GitHub says merged or closed
 //	- [ ] release api 5.7       free-text step: ticked by hand
+//	- [ ] worker devbox/flags   worker step: follows an agent's live status, ticked by hand
 //
 //	## Notes
 //
@@ -30,6 +31,7 @@ var (
 	urlPattern  = regexp.MustCompile(`https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+`)
 	stepLine    = regexp.MustCompile(`^- \[([ xX])\] (.*)$`)
 	datedNote   = regexp.MustCompile(`^([0-9]{4}-)?[0-9]{2}-[0-9]{2}( |$)`)
+	workerStep  = regexp.MustCompile(`^worker ([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)$`)
 )
 
 // ValidName reports whether s is safe as a trail or file name: it starts with a letter
@@ -177,18 +179,49 @@ func WriteAtomic(file string, data []byte) error {
 	return err
 }
 
+// Kind is what a step is, as `cairn show --json` names it.
+type Kind string
+
+const (
+	TextStep   Kind = "text"
+	PRStep     Kind = "pr"
+	WorkerStep Kind = "worker"
+)
+
+// Worker is an agent working in the Rex session labelled Name on Host.
+type Worker struct{ Host, Name string }
+
+func (w Worker) String() string { return w.Host + "/" + w.Name }
+
+// Step is the text of the step that follows the worker.
+func (w Worker) Step() string { return "worker " + w.String() }
+
+// ParseWorker reads the text of a worker step, `worker <host>/<name>`.
+func ParseWorker(s string) (Worker, bool) {
+	m := workerStep.FindStringSubmatch(s)
+	if m == nil {
+		return Worker{}, false
+	}
+	return Worker{Host: m[1], Name: m[2]}, true
+}
+
 // Step is one checklist line of a trail.
 type Step struct {
-	PR     bool
+	Kind   Kind
 	Ticked bool
 	Value  string // URL for PR steps, text otherwise
+	Worker Worker // of a worker step
 }
 
 func parseStep(m []string) Step {
 	if ref := refPattern.FindString(m[2]); ref != "" {
-		return Step{PR: true, Value: URL(ref)}
+		return Step{Kind: PRStep, Value: URL(ref)}
 	}
-	return Step{Ticked: m[1] != " ", Value: m[2]}
+	s := Step{Kind: TextStep, Ticked: m[1] != " ", Value: m[2]}
+	if w, ok := ParseWorker(m[2]); ok {
+		s.Kind, s.Worker = WorkerStep, w
+	}
+	return s
 }
 
 func isNotes(line string) bool { return strings.HasPrefix(line, "## Notes") }
@@ -228,7 +261,7 @@ func (s Store) URLs(name string) []string {
 	steps, _ := s.Load(name)
 	var out []string
 	for _, st := range steps {
-		if st.PR {
+		if st.Kind == PRStep {
 			out = append(out, st.Value)
 		}
 	}
@@ -268,7 +301,7 @@ func (s Store) Add(name string, next bool, steps ...string) error {
 		insertAt, before := -1, -1
 		notesAt := slices.IndexFunc(lines, isNotes)
 		for i, m := range stepLines(lines) {
-			if st := parseStep(m); next && !st.PR && !st.Ticked {
+			if st := parseStep(m); next && st.Kind != PRStep && !st.Ticked {
 				before = i
 				break
 			}

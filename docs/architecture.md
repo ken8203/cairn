@@ -9,6 +9,7 @@ How the code is laid out, for working on cairn itself. What cairn does is in the
 cmd/cairn/main.go    the cairn subcommands, wired together
 internal/trail       trail files and their locked edits
 internal/github      PR state: one batched GraphQL request, the 60-second cache, CI
+internal/worker      worker status: the 15-second cache of what hosts say of workers
 internal/session     agent and pane ids, session files, pane pointers, auto-created trails, folder lookup
 internal/hook        agent hook payloads, and what a Bash command touched to record
 internal/host        the terminal cairn runs in: pane keys, labels, pane titles, the panel
@@ -23,11 +24,11 @@ skill.
 
 ## Package dependencies
 
-`cmd` wires the rest together (`newApp`) and hands the host's label and title lookups and
-the GitHub query in as functions. `trail`, `github`, `host`, `hook`, `setup` and
-`skills` import no other cairn package; `session` uses `trail` and `host`; `ui` uses
-`trail`, `github` and `session`. A package that needs another's behavior takes it as a
-function from `cmd`.
+`cmd` wires the rest together (`newApp`) and hands the host's label and title lookups, the
+GitHub query and the Rex worker query in as functions. `trail`, `github`, `host`, `hook`,
+`setup` and `skills` import no other cairn package; `session` uses `trail` and `host`;
+`worker` uses `trail`; `ui` uses `trail`, `github`, `worker` and `session`. A package that
+needs another's behavior takes it as a function from `cmd`.
 
 ## The hook
 
@@ -41,7 +42,8 @@ command with `mvdan.cc/sh` (`internal/hook`) and hands the GitHub lookup to a de
 ## Background work
 
 Work that shouldn't hold up a command runs detached through `spawn` in
-`cmd/cairn/main.go`: `cairn record` from the hook and `__refresh` for stale PRs. `spawn`
+`cmd/cairn/main.go`: `cairn record` from the hook and `__refresh` for stale PRs and
+workers. `spawn`
 runs the `cairn` beside the running binary, not the one on `PATH`. A lock in the cache
 dir (`TryLock`) keeps one refresh per session running at a time.
 
@@ -53,7 +55,8 @@ trail or session file takes a lock and replaces the file atomically (`trail.Lock
 
 `internal/host` has one file per terminal, each a `host` value: `rex.go` (with
 `rex.lua`, embedded) and `hc.go` (Herdr.app, with `herdr_app.go` for its native mod);
-`host.go` dispatches. The `hosts` slice is in detection order, and a stored pane key
+`host.go` dispatches. `rex_workers.go` (with `rex_workers.lua`) asks any Rex server about
+worker sessions, whichever terminal cairn runs in. The `hosts` slice is in detection order, and a stored pane key
 finds its host by prefix. Rex's keys have no prefix, so Rex stays last as the
 fallback. Every host CLI call, a panel's or a lookup's (pane keys, labels, titles), goes
 through `cli`, with its 10-second timeout: the hook and the statusline must not hang on

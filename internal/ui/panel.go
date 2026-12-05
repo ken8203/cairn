@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -66,7 +67,7 @@ func (m *panel) cached() tea.Cmd {
 	target, dir, a := m.target, m.dir, m.app
 	return func() tea.Msg {
 		b := a.load(a.findPane(target, dir))
-		a.readPRs(b)
+		a.read(b)
 		return cachedMsg{b}
 	}
 }
@@ -78,6 +79,15 @@ func (m *panel) refresh(force bool) tea.Cmd {
 		// The pane follows whichever session last ran there.
 		return refreshedMsg{gen, a.gather(a.findPane(target, dir), force)}
 	}
+}
+
+// interval is how long after a refresh the next one starts: workers move faster than
+// PRs.
+func (m *panel) interval() time.Duration {
+	if slices.ContainsFunc(m.b.steps, step.followed) {
+		return m.app.Workers.TTL
+	}
+	return m.app.Cache.TTL
 }
 
 func (m *panel) layout() {
@@ -115,7 +125,7 @@ func (m *panel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.gen == m.gen {
 			m.b, m.clock = msg.b, time.Now().Format("15:04")
 			m.layout()
-			return m, tea.Tick(m.app.Cache.TTL, func(time.Time) tea.Msg { return tickMsg{msg.gen} })
+			return m, tea.Tick(m.interval(), func(time.Time) tea.Msg { return tickMsg{msg.gen} })
 		}
 	case tickMsg:
 		if msg.gen == m.gen {
@@ -157,7 +167,7 @@ func (m *panel) key(k string) tea.Cmd {
 				return tea.Quit
 			}
 			m.b.steps, m.b.notes = m.app.loadSteps(m.b.name)
-			m.app.readPRs(m.b)
+			m.app.read(m.b)
 			m.layout()
 			return nil
 		}

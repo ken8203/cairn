@@ -2,6 +2,7 @@ package ui
 
 import (
 	json "encoding/json/v2"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"github.com/ken8203/cairn/internal/github"
 	"github.com/ken8203/cairn/internal/session"
 	"github.com/ken8203/cairn/internal/trail"
+	"github.com/ken8203/cairn/internal/worker"
 )
 
 // newApp points the views at temp state and cache dirs, with a Rex that knows no titles
@@ -33,6 +35,9 @@ func newApp(t *testing.T, known map[string]github.PR) App {
 				}
 			}
 			return got, nil
+		}},
+		Workers: worker.Cache{Dir: filepath.Join(dir, "cache", "cairn"), TTL: time.Minute, Query: func(string, []string) (map[string]worker.Status, error) {
+			return nil, errors.New("no Rex")
 		}},
 		Title: func(string) string { return "" },
 	}
@@ -107,7 +112,7 @@ func TestOwnersAcrossSessions(t *testing.T) {
 	pointTo(t, a, "gone", "s4") // a pane its host no longer knows
 	pointTo(t, a, "idle", "s9") // a pane whose session touched nothing here
 	// s5 last ran in no pane.
-	b := &board{key: "s1", touched: []string{mine}, steps: []step{{Step: trail.Step{PR: true, Value: url}}, {Step: trail.Step{PR: true, Value: mine}}}}
+	b := &board{key: "s1", touched: []string{mine}, steps: []step{{Step: trail.Step{Kind: trail.PRStep, Value: url}}, {Step: trail.Step{Kind: trail.PRStep, Value: mine}}}}
 	a.readOwners(b)
 	if got := b.owners[url]; got != "Pane A, Pane B" || b.owners[mine] != "" {
 		t.Errorf("owners = %q", b.owners)
@@ -118,7 +123,7 @@ func TestOwnersAcrossSessions(t *testing.T) {
 
 	// With only its own PRs on the trail, nobody is asked.
 	asked.Store(0)
-	b = &board{key: "s1", touched: []string{mine}, steps: []step{{Step: trail.Step{PR: true, Value: mine}}}}
+	b = &board{key: "s1", touched: []string{mine}, steps: []step{{Step: trail.Step{Kind: trail.PRStep, Value: mine}}}}
 	a.readOwners(b)
 	if asked.Load() != 0 || b.owners != nil {
 		t.Errorf("asked %d times for %q", asked.Load(), b.owners)

@@ -194,9 +194,9 @@ func TestStepsAndNotes(t *testing.T) {
 	s := Store{Dir: t.TempDir()}
 	writeTrail(t, s, "t", "# t\n\n- [ ] o/r#1 with words\n- [X] done\nnot a step\n- [ ] \x07bell\n\n## Notes\n\n- a\x07\n  \n- b\n")
 	want := []Step{
-		{PR: true, Value: "https://github.com/o/r/pull/1"},
-		{Ticked: true, Value: "done"},
-		{Value: "\x07bell"},
+		{Kind: PRStep, Value: "https://github.com/o/r/pull/1"},
+		{Kind: TextStep, Ticked: true, Value: "done"},
+		{Kind: TextStep, Value: "\x07bell"},
 	}
 	steps, notes := s.Load("t")
 	if !slices.Equal(steps, want) {
@@ -204,6 +204,42 @@ func TestStepsAndNotes(t *testing.T) {
 	}
 	if !slices.Equal(notes, []string{"- a", "- b"}) {
 		t.Errorf("notes = %q", notes)
+	}
+}
+
+func TestWorkerSteps(t *testing.T) {
+	for line, want := range map[string]Worker{
+		"worker outpost/ds-claims":     {Host: "outpost", Name: "ds-claims"},
+		"worker dev.box_1/fix.login_2": {Host: "dev.box_1", Name: "fix.login_2"},
+	} {
+		if got, ok := ParseWorker(line); !ok || got != want || got.Step() != line {
+			t.Errorf("ParseWorker(%q) = %+v, %v", line, got, ok)
+		}
+	}
+	// Anything else stays a text step.
+	s := Store{Dir: t.TempDir()}
+	text := []string{
+		"worker outpost", "worker outpost/", "worker /x", "worker outpost/a/b",
+		"worker outpost/x y", "worker outpost/x ", "worker  outpost/x", "Worker outpost/x",
+		"ask worker outpost/x", "worker me@outpost/x", "worker outpost:7297/x",
+	}
+	writeTrail(t, s, "t", "# t\n\n- [x] worker outpost/ds\n- [ ] "+strings.Join(text, "\n- [ ] ")+"\n")
+	steps, _ := s.Load("t")
+	want := Step{Kind: WorkerStep, Ticked: true, Value: "worker outpost/ds", Worker: Worker{Host: "outpost", Name: "ds"}}
+	if len(steps) != len(text)+1 || steps[0] != want {
+		t.Fatalf("steps = %+v", steps)
+	}
+	for _, st := range steps[1:] {
+		if st.Kind != TextStep {
+			t.Errorf("%q is a %s step", st.Value, st.Kind)
+		}
+	}
+	// A worker step is done only when ticked, by hand like a text step.
+	if err := s.Tick("t", 1); err != nil {
+		t.Fatal(err)
+	}
+	if steps, _ := s.Load("t"); steps[0].Ticked {
+		t.Errorf("still ticked: %+v", steps[0])
 	}
 }
 
