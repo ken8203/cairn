@@ -23,6 +23,15 @@ type Status struct {
 	Message string `json:"message,omitempty"`
 	// Since is when the report behind State arrived, zero when unknown.
 	Since time.Time `json:"since,omitzero"`
+	// Reports are all that stand in the worker's session, the most pressing first, as
+	// its host just gave them; the cache keeps only the status.
+	Reports []Report `json:"-"`
+}
+
+// Report is a status a program in a worker's session reported on its terminal.
+type Report struct {
+	State, Message, Kind, Title string
+	Since                       time.Time
 }
 
 // Cache keeps each worker's status in Dir for TTL, asking a host about its stale ones

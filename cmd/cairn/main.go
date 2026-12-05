@@ -537,7 +537,11 @@ func rexWorkers(server string, names []string) (map[string]worker.Status, error)
 	}
 	out := map[string]worker.Status{}
 	for name, s := range got {
-		out[name] = worker.Status(s)
+		st := worker.Status{State: s.State, Message: s.Message, Since: s.Since}
+		for _, r := range s.Reports {
+			st.Reports = append(st.Reports, worker.Report(r))
+		}
+		out[name] = st
 	}
 	return out, nil
 }
