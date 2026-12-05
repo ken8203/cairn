@@ -580,7 +580,8 @@ func (a App) refreshInBackground(key string, urls []string) {
 }
 
 // List is every trail with its progress and next step, most recently changed first.
-func (a App) List() string {
+// Finished ones, with steps and all of them done, are only counted unless all.
+func (a App) List(all bool) string {
 	names := a.Sessions.Trails.Names()
 	if len(names) == 0 {
 		return "No trails yet. `cairn use <name>` starts one.\n"
@@ -593,21 +594,26 @@ func (a App) List() string {
 	}
 	slices.SortStableFunc(names, func(a, b string) int { return mtimes[b].Compare(mtimes[a]) })
 	stepsOf := map[string][]step{}
-	var all []string
+	var urls []string
 	for _, name := range names {
 		stepsOf[name], _ = a.loadSteps(name)
 		for _, s := range stepsOf[name] {
 			if s.PR {
-				all = append(all, s.Value)
+				urls = append(urls, s.Value)
 			}
 		}
 	}
-	a.Cache.Refresh(false, all)
+	a.Cache.Refresh(false, urls)
 
 	attached := a.Sessions.Attached()
 	var b strings.Builder
+	hidden := 0
 	for _, name := range names {
 		finished, total, next := progress(a.withStates(stepsOf[name]))
+		if !all && total > 0 && next == nil {
+			hidden++
+			continue
+		}
 		var desc string
 		switch {
 		case next == nil:
@@ -621,6 +627,9 @@ func (a App) List() string {
 			suffix = "  " + dim(fmt.Sprintf("%d session(s)", n))
 		}
 		fmt.Fprintf(&b, "\x1b[1m%-*s\x1b[0m %5s  %s%s\n", lsNameWidth, name, fmt.Sprintf("%d/%d", finished, total), desc, suffix)
+	}
+	if hidden > 0 {
+		fmt.Fprintln(&b, dim(fmt.Sprintf("finished trails hidden: %d (`cairn ls --all` shows them)", hidden)))
 	}
 	return b.String()
 }

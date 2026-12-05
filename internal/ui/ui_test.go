@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -133,9 +134,44 @@ func TestListCountsSessions(t *testing.T) {
 	}
 	a.Sessions.Bind("s3", "u")
 	touch(t, a, "s4", "https://github.com/o/r/pull/1")
-	out := a.List()
+	out := a.List(false)
 	if !strings.Contains(out, dim("2 session(s)")) || !strings.Contains(out, dim("1 session(s)")) || strings.Contains(out, "pane") {
 		t.Errorf("ls:\n%s", out)
+	}
+}
+
+func TestListHidesFinished(t *testing.T) {
+	a := newApp(t, map[string]github.PR{
+		"https://github.com/o/r/pull/1": {Number: 1, State: "MERGED"},
+		"https://github.com/o/r/pull/2": {Number: 2, State: "CLOSED"},
+	})
+	writeTrail(t, a, "shipped", "# shipped\n\n- [ ] o/r#1\n- [ ] o/r#2\n- [x] release\n")
+	writeTrail(t, a, "ticked", "# ticked\n\n- [x] release\n")
+	writeTrail(t, a, "open", "# open\n\n- [x] release\n- [ ] flag\n")
+	writeTrail(t, a, "empty", "# empty\n\n## Notes\n")
+	// A PR never fetched, as one GitHub doesn't know, isn't done.
+	writeTrail(t, a, "unfetched", "# unfetched\n\n- [ ] o/r#404\n")
+
+	listed := func(out string) []string {
+		var names []string
+		for line := range strings.Lines(ansi.Strip(out)) {
+			if name, _, ok := strings.Cut(line, " "); ok && name != "finished" {
+				names = append(names, name)
+			}
+		}
+		slices.Sort(names)
+		return names
+	}
+	out := a.List(false)
+	if got := listed(out); !slices.Equal(got, []string{"empty", "open", "unfetched"}) {
+		t.Errorf("ls shows %q", got)
+	}
+	if !strings.HasSuffix(ansi.Strip(out), "\nfinished trails hidden: 2 (`cairn ls --all` shows them)\n") {
+		t.Errorf("ls:\n%s", out)
+	}
+	out = a.List(true)
+	if got := listed(out); !slices.Equal(got, []string{"empty", "open", "shipped", "ticked", "unfetched"}) || strings.Contains(out, "hidden") {
+		t.Errorf("ls --all:\n%s", out)
 	}
 }
 

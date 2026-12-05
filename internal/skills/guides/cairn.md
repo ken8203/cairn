@@ -24,7 +24,7 @@ gh, an API call) are not seen: add those PRs yourself.
 
 ```
 cairn                  this session's trail and the PRs it touched
-cairn ls               every trail with its progress and next step
+cairn ls [--all]       unfinished trails, or all, with their progress and next step
 cairn use <name>       attach this session to a trail, creating it if needed
 cairn add <step>...    append steps: owner/repo#n, a PR URL, or free text
 cairn link <n> <pr>    turn free-text step n into that PR once it's open

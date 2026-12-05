@@ -64,6 +64,10 @@ PR's ref is a link to it (OSC 8), blue and underlined.
 Writes take a lock and replace the trail atomically, so sessions adding steps at the same
 time don't lose one.
 
+`cairn ls` lists trails, most recently changed first. A finished trail, one with at least
+one step and every step done, is left out unless you pass `--all`; a last line counts the
+ones left out.
+
 ## Sessions
 
 A session is keyed by `$CODEX_THREAD_ID`, else `$CLAUDE_CODE_SESSION_ID`, else the pane
