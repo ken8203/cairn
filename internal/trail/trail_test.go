@@ -188,6 +188,25 @@ func TestStepsAndNotes(t *testing.T) {
 	}
 }
 
+func TestValidName(t *testing.T) {
+	for name, want := range map[string]bool{
+		"checkout-v2": true,
+		"1.4_release": true,
+		"a":           true,
+		"-flag":       false,
+		".hidden":     false,
+		"_wip":        false,
+		"..":          false,
+		"a b":         false,
+		"a/b":         false,
+		"":            false,
+	} {
+		if got := ValidName(name); got != want {
+			t.Errorf("ValidName(%q) = %v", name, got)
+		}
+	}
+}
+
 func TestRefs(t *testing.T) {
 	for in, want := range map[string]string{
 		"o/r#12":                                 "o/r#12",

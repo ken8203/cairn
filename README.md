@@ -77,6 +77,8 @@ cairn note <text>      append a note
 cairn panel            open or close the trail beside this pane
 ```
 
+A trail's name starts with a letter or digit and uses letters, digits, `.`, `_` and `-`.
+
 `cairn --help` lists every command.
 
 ## Panel

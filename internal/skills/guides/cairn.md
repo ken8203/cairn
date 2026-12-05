@@ -32,7 +32,8 @@ cairn done <n>         tick (or untick) free-text step n
 cairn note <text>      append a dated note
 ```
 
-Step numbers are the row numbers `cairn` prints.
+Step numbers are the row numbers `cairn` prints. A trail name starts with a letter or
+digit and uses letters, digits, `.`, `_` and `-`.
 
 ## What to do
 

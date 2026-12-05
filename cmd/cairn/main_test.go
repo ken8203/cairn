@@ -222,7 +222,8 @@ func TestCLIErrors(t *testing.T) {
 		{"", []string{"show"}, "not in an agent session or a pane"},
 		{"s1", []string{"add", "x"}, "this session has no trail; run `cairn use <name>` first"},
 		{"s1", []string{"use"}, "usage: cairn use <name>"},
-		{"s1", []string{"use", "a b"}, "trail names use letters, digits, '.', '_' and '-'"},
+		{"s1", []string{"use", "a b"}, "trail names start with a letter or digit and use letters, digits, '.', '_' and '-'"},
+		{"s1", []string{"use", ".hidden"}, "trail names start with a letter or digit and use letters, digits, '.', '_' and '-'"},
 		{"", []string{"edit"}, "usage: cairn edit <name>"},
 		{"", []string{"nope"}, "unknown command 'nope'; see `cairn --help`"},
 	}

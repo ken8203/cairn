@@ -25,14 +25,15 @@ import (
 )
 
 var (
-	namePattern = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+	namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 	refPattern  = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+`)
 	urlPattern  = regexp.MustCompile(`https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+`)
 	stepLine    = regexp.MustCompile(`^- \[([ xX])\] (.*)$`)
 	datedNote   = regexp.MustCompile(`^([0-9]{4}-)?[0-9]{2}-[0-9]{2}( |$)`)
 )
 
-// ValidName reports whether s is safe as a trail or file name.
+// ValidName reports whether s is safe as a trail or file name: it starts with a letter
+// or digit, so it reads as neither a flag nor a hidden file.
 func ValidName(s string) bool { return namePattern.MatchString(s) }
 
 // Clean drops control characters: text from GitHub or trail files reaches the terminal.
@@ -102,7 +103,7 @@ func readLines(file string) ([]string, error) {
 // Create creates a trail unless one by that name exists, reporting whether it did.
 func (s Store) Create(name string) (bool, error) {
 	if !ValidName(name) {
-		return false, errors.New("trail names use letters, digits, '.', '_' and '-'")
+		return false, errors.New("trail names start with a letter or digit and use letters, digits, '.', '_' and '-'")
 	}
 	if err := os.MkdirAll(s.Dir, 0o755); err != nil {
 		return false, err

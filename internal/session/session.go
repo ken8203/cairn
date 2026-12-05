@@ -402,7 +402,7 @@ const sessionPrefixLen = 8
 // label or the session key, numbered past any trail that exists so another session's
 // trail is never joined by accident.
 func (s Store) claim(key, head string) (string, error) {
-	base := cmp.Or(host.Sanitize(s.Tab()), host.Sanitize(head), host.Sanitize(s.Label()), "trail-"+key[:min(len(key), sessionPrefixLen)])
+	base := cmp.Or(trailName(s.Tab()), trailName(head), trailName(s.Label()), "trail-"+key[:min(len(key), sessionPrefixLen)])
 	for i := 1; ; i++ {
 		name := base
 		if i > 1 {
@@ -414,6 +414,9 @@ func (s Store) claim(key, head string) (string, error) {
 		}
 	}
 }
+
+// trailName is the trail name s makes, or empty when nothing of it can be one.
+func trailName(s string) string { return strings.TrimLeft(host.Sanitize(s), "._-") }
 
 // sessions reads every session's file, by key.
 func (s Store) sessions() map[string]state {

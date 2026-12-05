@@ -47,6 +47,8 @@ matches the cairn it runs. The plugin's `cairn` skill only points the agent ther
 
 ## Trails
 
+A trail's name starts with a letter or digit and uses letters, digits, `.`, `_` and `-`.
+
 A step that starts with `owner/repo#n` is a PR step: it counts as done once GitHub says
 merged or closed. Any other step is free text, ticked by hand. Notes are dated
 `YYYY-MM-DD` (older ones `MM-DD`). Edit the file freely; cairn only rewrites the lines it
@@ -100,7 +102,9 @@ A session that touches a PR already on another trail does not join it. When a se
 without a trail opens or pushes its own PR, cairn starts a trail for it, named after the
 pane's tab when you named it, else the PR's branch, else the host's label (both above),
 else `trail-<key>`, with `-2`, `-3`, … added if that name is taken. A tab holds one piece
-of work, while a label such as a Rex session's is shared by every tab in it.
+of work, while a label such as a Rex session's is shared by every tab in it. A name from a
+tab, branch or label is made to fit rather than refused: other characters become `-`, the
+ones it can't start with are dropped, and a name with nothing left is passed over.
 
 ## State
 

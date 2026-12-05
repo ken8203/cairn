@@ -34,7 +34,8 @@ session that joins it. cairn's agent hook records the PRs each session touches.
   cairn [show] [--json] [--dir <path>]   this session's trail, else this folder's, and the PRs it touched
   cairn show --pane <key> [--json] [--dir <path>]   read another pane without changing sessions
   cairn ls                   every trail with its progress and next step
-  cairn use <name>           attach this session to a trail, creating it if needed
+  cairn use <name>           attach this session to a trail, creating it if needed;
+                            a name starts with a letter or digit
   cairn add <step>...        append steps: owner/repo#n, a PR URL, or free text
   cairn link <n> <pr>        turn free-text step n into that PR once it's open
   cairn done <n>             tick (or untick) free-text step n
