@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -41,7 +42,7 @@ func TestCache(t *testing.T) {
 		return asked
 	}
 
-	if got := c.Status(a); got != (Status{State: Unknown}) || c.Fresh(a) || c.Asked(a) {
+	if got := c.Status(a); !reflect.DeepEqual(got, Status{State: Unknown}) || c.Fresh(a) || c.Asked(a) {
 		t.Errorf("before asking: %+v", got)
 	}
 	// One question per host, each worker once.
@@ -67,7 +68,7 @@ func TestCache(t *testing.T) {
 	if got := ask(true, a, d); !slices.Equal(got, []string{"devbox: a", "other: d"}) {
 		t.Errorf("forced: %q", got)
 	}
-	if got := c.Status(a); got != (Status{State: Unknown}) || !c.Fresh(a) {
+	if got := c.Status(a); !reflect.DeepEqual(got, Status{State: Unknown}) || !c.Fresh(a) {
 		t.Errorf("unreachable: %+v", got)
 	}
 	if got := c.Status(d); got.State != "blocked" {

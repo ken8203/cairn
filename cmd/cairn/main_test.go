@@ -272,12 +272,16 @@ func TestCLIErrors(t *testing.T) {
 	os.RemoveAll(app.Cache.Dir)
 	run(app, []string{"use", "t"})
 	for args, want := range map[string]string{
-		"done":         "usage: cairn done <step number>",
-		"link 1":       "usage: cairn link <step number> <owner/repo#n | PR URL>",
-		"link x y":     "usage: cairn link <step number> <owner/repo#n | PR URL>",
-		"link 1 o/r#9": "o/r#9: no such PR",
-		"note":         "usage: cairn note <text>",
-		"add":          "usage: cairn add <owner/repo#n | PR URL | text>...",
+		"done":          "usage: cairn done <step number>",
+		"link 1":        "usage: cairn link <step number> <owner/repo#n | PR URL>",
+		"link x y":      "usage: cairn link <step number> <owner/repo#n | PR URL>",
+		"link 1 o/r#9":  "o/r#9: no such PR",
+		"note":          "usage: cairn note <text>",
+		"add":           "usage: cairn add <owner/repo#n | PR URL | text>...",
+		"wait --for":    "usage: cairn wait [--for <seconds>]",
+		"wait --for 0":  "usage: cairn wait [--for <seconds>]",
+		"wait --for 1m": "usage: cairn wait [--for <seconds>]",
+		"wait 5":        "usage: cairn wait [--for <seconds>]",
 	} {
 		if err := run(app, strings.Fields(args)); err == nil || err.Error() != want {
 			t.Errorf("%q: err = %v, want %q", args, err, want)

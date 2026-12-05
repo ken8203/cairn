@@ -84,7 +84,7 @@ func (m *panel) refresh(force bool) tea.Cmd {
 // interval is how long after a refresh the next one starts: workers move faster than
 // PRs.
 func (m *panel) interval() time.Duration {
-	if slices.ContainsFunc(m.b.steps, step.followed) {
+	if slices.ContainsFunc(m.b.steps, step.Followed) {
 		return m.app.Workers.TTL
 	}
 	return m.app.Cache.TTL

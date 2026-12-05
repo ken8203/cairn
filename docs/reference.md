@@ -6,6 +6,7 @@ use; this picks up where it stops.
 - [Setup and doctor](#setup-and-doctor)
 - [Trails](#trails)
 - [Workers](#workers)
+- [Waiting for workers](#waiting-for-workers)
 - [Sessions](#sessions)
 - [State](#state)
 - [Folders](#folders)
@@ -109,6 +110,60 @@ slow or unreachable host never holds them up; a worker nobody has asked about ye
 `unknown`. The [TUI panel](#panel) asks as it refreshes. A ticked worker step is finished
 with: like a merged PR, it keeps the answer it has, until `r` in the panel asks again.
 
+## Waiting for workers
+
+`cairn wait [--for <seconds>]` blocks until a worker on the session's own trail has an
+outcome not yet reported on that trail, prints it as one line of JSON, and exits 0:
+
+```json
+{"worker":"devbox/checkout-ios","host":"devbox","name":"checkout-ios","status":"done","message":"https://github.com/acme/web/pull/45 @ 3f2a1c9: green","since":"2026-11-03T10:00:00.5Z"}
+```
+
+It follows the unticked [worker steps](#workers), asking each of their hosts every 5
+seconds and caching the answers for the views. It reads the trail again each time, so it
+covers a worker added while it waits. A trail found through the pane or the folder doesn't
+count: without a trail of its own the session gets an error naming `cairn use`, and with no
+unticked worker step, at the start or later, `no workers to wait for`, so a loop around it
+ends. With `--for <seconds>` it gives up after that long: exit 124, and
+`cairn: nothing new within 30s` on stderr.
+
+| `status` | When |
+| --- | --- |
+| `done` | a report in state `done` with a message |
+| `partial` | the same, with the title `partial` |
+| `blocked` | a `blocked` report of kind `question` at once; any other once it is 30 seconds old, as a permission UI may resolve itself first |
+| `error` | an `error` report |
+| `exited` | the session's programs have ended |
+| `gone` | no session has that label |
+| `stalled` | the worker's [status](#workers) is `done` without a message, or `idle`, from a report 15 minutes old |
+
+A host that can't be reached is no outcome; `cairn wait` keeps asking. The reports are
+those of the session's running terminals, and the `done` and `error` ones left behind by
+programs that have ended, so a worker's last word survives its exit. cairn knows nothing
+of the program that made them.
+
+`worker` is `<host>/<name>`, as on the step. `message` and `kind` (`permission`,
+`question` or `auth`) are the report's, with control characters removed, and `since` is
+when it arrived on the host, which the 30 seconds and 15 minutes count from. Each of the
+three is left out when empty, as all are for `exited` and `gone`.
+
+An outcome is reported once per trail, whichever wait or session sees it: cairn keeps the
+worker, status and `since` of each in `cache/reported/<trail>.json`. A worker that
+reports again, as after another round of work, does so at a new time. `exited` and `gone`
+have none, so each is reported once, and again only if `cairn wait` has since seen the
+session back.
+
+Reporting an outcome records it on the trail:
+
+- a `done` or `partial` whose message starts with a GitHub PR URL adds that PR, ahead of
+  the first unticked free-text or worker step, unless the trail has it (GitHub isn't asked
+  about it first);
+- a `blocked` with a message appends the note `<name> asks: <message>`.
+
+Nothing else is recorded, and the worker step is not ticked: `cairn done <n>` once you are
+finished with the worker. cairn only watches; it never sends a worker input, starts one or
+ends one.
+
 ## Sessions
 
 A session is keyed by `$CODEX_THREAD_ID`, else `$CLAUDE_CODE_SESSION_ID`, else the pane
@@ -164,6 +219,7 @@ All of cairn's state lives in `${CAIRN_HOME:-~/.cairn}`:
   hooked/<session>                     empty: this agent session ran cairn's SessionStart hook
   cache/prs/<owner>/<repo>/<n>.json    PR state from GitHub
   cache/workers/<host>/<name>.json     worker status from Rex
+  cache/reported/<trail>.json          the worker outcomes `cairn wait` has reported
 ```
 
 A session's file is
@@ -182,7 +238,8 @@ so a hook's record and an agent's `cairn use` don't lose each other's change.
 A pane's file holds one session id; it is what that pane's panel shows. Pointers
 untouched for 30 days are removed whenever another is written, and so are hook markers.
 PR state is cached for 60 seconds and [worker](#workers) status for 15, shared by every
-cairn process. A merged PR and a ticked worker are not asked about again, and a closed PR,
+cairn process; a running [`cairn wait`](#waiting-for-workers) renews its workers' status
+more often. A merged PR and a ticked worker are not asked about again, and a closed PR,
 which may be reopened, after an hour; `r` in the panel asks about every PR and worker.
 
 ## Folders

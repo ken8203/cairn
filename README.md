@@ -62,7 +62,9 @@ hand. Edit the file however you like; cairn only rewrites the lines it changes.
 
 A step `worker <host>/<name>` follows an agent working in the Rex session `<name>` on
 `<host>`: the trail shows whether it is working, done, or blocked on a question, as the
-session's [program status](docs/reference.md#workers) says.
+session's [program status](docs/reference.md#workers) says. An agent that hands out such
+work runs [`cairn wait`](docs/reference.md#waiting-for-workers) to hear when one of them
+finishes or needs an answer.
 
 ## Use
 
@@ -79,6 +81,7 @@ cairn add <step>...    append steps: owner/repo#n, a PR URL, free text, or
                        "worker <host>/<name>"
 cairn link <n> <pr>    turn free-text step n into that PR once it's open
 cairn done <n>         tick (or untick) free-text or worker step n
+cairn wait             block until a worker on the trail has news, printed as JSON
 cairn note <text>      append a note
 cairn panel            open or close the trail beside this pane
 ```

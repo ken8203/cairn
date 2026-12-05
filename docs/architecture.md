@@ -9,7 +9,8 @@ How the code is laid out, for working on cairn itself. What cairn does is in the
 cmd/cairn/main.go    the cairn subcommands, wired together
 internal/trail       trail files and their locked edits
 internal/github      PR state: one batched GraphQL request, the 60-second cache, CI
-internal/worker      worker status: the 15-second cache of what hosts say of workers
+internal/worker      worker status: the 15-second cache of what hosts say of workers, and
+                     `cairn wait`'s outcomes
 internal/session     agent and pane ids, session files, pane pointers, auto-created trails, folder lookup
 internal/hook        agent hook payloads, and what a Bash command touched to record
 internal/host        the terminal cairn runs in: pane keys, labels, pane titles, the panel

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -73,4 +74,58 @@ echo '{"sessions":{"probe":{"blocks":[{"running":true,"records":[{"app":"delegat
 	if len(calls) != 1 || calls[0] != `-S devbox do - --all --args {"names":["probe"]}` {
 		t.Errorf("rex ran %q", calls)
 	}
+}
+
+// `cairn wait` from the outside: a finished worker's line, the PR it leaves on the trail,
+// and exit 124 once there is nothing new in time.
+func TestWait(t *testing.T) {
+	bin, err := build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	rex := `#!/bin/sh
+cat > /dev/null
+echo '{"sessions":{"fix-login":{"blocks":[{"running":true,"records":[{"app":"claude-code","state":"working","updated_at":"2026-12-01T10:31:00Z"},{"app":"delegate","id":"task","state":"done","msg":"https://github.com/acme/api/pull/12 @ 3f2a1c9: green","updated_at":"2026-12-01T10:30:00.5Z"}]}]}}}'
+`
+	if err := os.WriteFile(filepath.Join(dir, "rex"), []byte(rex), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(dir, "home")
+	run := func(args ...string) (stdout, stderr string, code int) {
+		t.Helper()
+		cmd := exec.Command(bin, args...)
+		cmd.Dir = dir
+		cmd.Env = []string{"PATH=" + dir + ":/usr/bin:/bin", "HOME=" + dir, "CAIRN_HOME=" + home, "CLAUDE_CODE_SESSION_ID=s1"}
+		var out, errOut strings.Builder
+		cmd.Stdout, cmd.Stderr = &out, &errOut
+		if err := cmd.Run(); err != nil {
+			if _, ok := errors.AsType[*exec.ExitError](err); !ok {
+				t.Fatal(err)
+			}
+		}
+		return out.String(), errOut.String(), cmd.ProcessState.ExitCode()
+	}
+	fails := func(wantErr string, wantCode int, args ...string) {
+		t.Helper()
+		if out, stderr, code := run(args...); out != "" || stderr != wantErr+"\n" || code != wantCode {
+			t.Errorf("cairn %q: exit %d, stdout %q, stderr %q", args, code, out, stderr)
+		}
+	}
+
+	fails("cairn: this session has no trail; run `cairn use <name>` first", 1, "wait")
+	run("use", "t")
+	fails("cairn: no workers to wait for", 1, "wait", "--for", "5")
+	run("add", "worker devbox/fix-login")
+
+	want := `{"worker":"devbox/fix-login","host":"devbox","name":"fix-login","status":"done","message":"https://github.com/acme/api/pull/12 @ 3f2a1c9: green","since":"2026-12-01T10:30:00.5Z"}` + "\n"
+	if out, stderr, code := run("wait", "--for", "5"); out != want || code != 0 {
+		t.Fatalf("wait: exit %d, stdout %q, stderr %q", code, out, stderr)
+	}
+	b, err := os.ReadFile(filepath.Join(home, "trails", "t.md"))
+	if want := "# t\n\n- [ ] acme/api#12\n- [ ] worker devbox/fix-login\n\n## Notes\n"; err != nil || string(b) != want {
+		t.Errorf("trail:\n%s%v", b, err)
+	}
+	// A later run has heard it already.
+	fails("cairn: nothing new within 1s", 124, "wait", "--for", "1")
 }

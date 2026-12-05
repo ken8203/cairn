@@ -213,6 +213,9 @@ type Step struct {
 	Worker Worker // of a worker step
 }
 
+// Followed reports whether the step is a worker still waiting to be ticked.
+func (s Step) Followed() bool { return s.Kind == WorkerStep && !s.Ticked }
+
 func parseStep(m []string) Step {
 	if ref := refPattern.FindString(m[2]); ref != "" {
 		return Step{Kind: PRStep, Value: URL(ref)}

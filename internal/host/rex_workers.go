@@ -21,20 +21,25 @@ type WorkerStatus struct {
 	Message string
 	// Since is when the report behind State arrived, zero without one.
 	Since time.Time
+	// Reports are the records of the session's running programs, and the done and error
+	// ones OSC 7501 keeps past a program's end, the most pressing first.
+	Reports []WorkerReport
+}
+
+// WorkerReport is a status a program reported on its terminal with OSC 7501.
+type WorkerReport struct {
+	State   string    `json:"state"`
+	Message string    `json:"msg"`
+	Kind    string    `json:"kind"`
+	Title   string    `json:"title"`
+	Since   time.Time `json:"updated_at"`
 }
 
 type rexSession struct {
 	Blocks []struct {
-		Running bool        `json:"running"`
-		Records []rexRecord `json:"records"`
+		Running bool           `json:"running"`
+		Records []WorkerReport `json:"records"`
 	} `json:"blocks"`
-}
-
-// rexRecord is a status a program reported on its terminal with OSC 7501.
-type rexRecord struct {
-	State   string    `json:"state"`
-	Message string    `json:"msg"`
-	Updated time.Time `json:"updated_at"`
 }
 
 // rexRank orders states by how much they call for a look. idle ranks lowest, as does a
@@ -69,36 +74,48 @@ func RexWorkers(server string, names []string) (map[string]WorkerStatus, error) 
 	return got, nil
 }
 
-// status is the most pressing report from the session's running programs: by state, then
-// one with a message over one without, then the newest. A message says more than the bare
-// state an agent reports as its turn ends, however much later.
+// pressing orders reports by how much they call for a look: by state, then one with a
+// message over one without, then the newest. A message says more than the bare state an
+// agent reports as its turn ends, however much later.
+func pressing(a, b WorkerReport) int {
+	return cmp.Or(
+		cmp.Compare(rexRank[a.State], rexRank[b.State]),
+		cmp.Compare(min(len(a.Message), 1), min(len(b.Message), 1)),
+		a.Since.Compare(b.Since),
+	)
+}
+
+// status is the most pressing report from the session's running programs, with all the
+// reports that still stand.
 func (s rexSession) status() WorkerStatus {
 	if len(s.Blocks) == 0 {
 		return WorkerStatus{State: "unknown"}
 	}
 	running := false
-	var records []rexRecord
+	var live, left []WorkerReport
 	for _, b := range s.Blocks {
 		if b.Running {
 			running = true
-			records = append(records, b.Records...)
+			live = append(live, b.Records...)
+			continue
+		}
+		for _, r := range b.Records {
+			if r.State == "done" || r.State == "error" {
+				left = append(left, r)
+			}
 		}
 	}
+	st := WorkerStatus{State: "idle", Reports: slices.Concat(live, left)}
+	slices.SortStableFunc(st.Reports, func(a, b WorkerReport) int { return pressing(b, a) })
 	switch {
 	case !running:
-		return WorkerStatus{State: "exited"}
-	case len(records) == 0:
-		return WorkerStatus{State: "idle"}
+		st.State = "exited"
+	case len(live) > 0:
+		r := slices.MaxFunc(live, pressing)
+		if rexRank[r.State] > 0 {
+			st.State = r.State
+		}
+		st.Message, st.Since = r.Message, r.Since
 	}
-	r := slices.MaxFunc(records, func(a, b rexRecord) int {
-		return cmp.Or(
-			cmp.Compare(rexRank[a.State], rexRank[b.State]),
-			cmp.Compare(min(len(a.Message), 1), min(len(b.Message), 1)),
-			a.Updated.Compare(b.Updated),
-		)
-	})
-	if rexRank[r.State] == 0 {
-		r.State = "idle"
-	}
-	return WorkerStatus{State: r.State, Message: r.Message, Since: r.Updated}
+	return st
 }
