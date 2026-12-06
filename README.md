@@ -19,7 +19,7 @@ on its own trail. Sessions share one only when asked to (`cairn use <name>`), so
 teammate, or tomorrow's session, can pick up exactly where you left off.
 
 <p align="center">
-  <img src="docs/demo.webp" width="900" alt="Claude Code in Rex opens a PR, cairn puts it on the trail, and the floating panel is refreshed, edited, scrolled and closed">
+  <img src="docs/demo.webp" width="900" alt="Claude Code in Rex opens a PR, cairn puts it on the trail, and the panel in a sidebar is refreshed, edited, expanded to show finished steps and hidden">
 </p>
 
 ## Install
