@@ -54,12 +54,15 @@ digit and uses letters, digits, `.`, `_` and `-`.
   maintains these steps itself: don't add, tick or link the ones for its workers. Add one
   yourself only for a worker you started another way, and tick it once you're finished
   with that worker. A `blocked` worker is waiting for an answer.
-- When you coordinate workers, run `cairn wait` in the background (Claude Code:
+- When you coordinate workers, run one `cairn wait` in the background (Claude Code:
   `run_in_background`) so you're woken by the next outcome: a worker is `done`,
   `partial`, `blocked`, `error`, `exited`, `gone` or `stalled`. Handle it, then run
   `cairn wait` again while unticked workers remain. It reports each outcome only once,
   adds the PR a `done` or `partial` message starts with to the trail, and notes a
   `blocked` message there; it never ticks a step or talks to a worker.
+- When a `cairn wait` ends, read its output whatever its exit code, even one you think
+  is stale: no later wait prints that outcome again. A forked or resumed session keeps
+  the wait it started before; don't start a second one while it runs.
 - Use `cairn note` for what the next session needs: who is reviewing, what is blocked.
 - Run `cairn` to check where things stand before reporting progress.
 - When the user asks to see the trail, run `cairn panel`; when you need it as data, run
