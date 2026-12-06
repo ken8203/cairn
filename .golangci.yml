@@ -1,0 +1,22 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - gocritic
+    - godox
+    - nolintlint
+  settings:
+    gocritic:
+      disable-all: true
+      enabled-checks:
+        - commentedOutCode
+    godox:
+      keywords:
+        - TODO
+        - FIXME
+        - HACK
+        - XXX
+    nolintlint:
+      require-explanation: true
+      require-specific: true

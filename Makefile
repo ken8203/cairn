@@ -1,13 +1,17 @@
 PREFIX ?= $(HOME)/.local
 BIN := $(PREFIX)/bin
+GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
 
-.PHONY: build test install demo
+.PHONY: build test lint install demo
 
 build:
 	go build -o cairn ./cmd/cairn
 
 test:
 	go test ./...
+
+lint:
+	$(GOLANGCI_LINT) run ./...
 
 install:
 	mkdir -p $(BIN)

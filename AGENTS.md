@@ -9,6 +9,7 @@ a session touches through agent hooks.
 ```sh
 make build                               # ./cairn
 make test                                # go test ./...
+make lint                                # golangci-lint, pinned in the Makefile
 go test ./internal/trail -run TestAdd    # one package, one test
 make demo                                # docs/demo.webp from docs/demo/demo.html
 ```
@@ -28,6 +29,11 @@ Go 1.27, with `encoding/json/v2` imported as `json`. When writing Go, follow the
   are told, [docs/reference.md](docs/reference.md) for the behavior, the README when
   it changes installing or everyday use, and `docs/demo/demo.html` (then `make demo`) when
   it changes what the panel looks like.
+- Comment only what the code can't say: how something cairn doesn't control behaves
+  (GitHub, `gh`, Codex, Claude Code, Rex, Herdr.app, POSIX), or a format others read
+  (`cairn show --json`, the trail file). Say anything else with names and types.
+  `make lint` rejects TODOs, commented-out code and a `//nolint` without a linter and a
+  reason.
 - Examples use fictional repos (`acme/api`, `acme/web`), in the terse, plain English of
   the existing docs.
 
