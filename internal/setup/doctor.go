@@ -1,5 +1,3 @@
-// Package setup installs cairn's plugin into the agents found on PATH, through their own
-// plugin CLIs, and checks the install without changing it.
 package setup
 
 import (
@@ -21,14 +19,11 @@ import (
 )
 
 const (
-	// Marketplace is the repo both agents add as a plugin marketplace.
-	Marketplace = "ken8203/cairn"
-	// Plugin is cairn's plugin in its marketplace, as both agents name it.
+	Marketplace     = "ken8203/cairn"
 	Plugin          = "cairn@cairn"
 	marketplaceName = "cairn"
 )
 
-// A check's status.
 const (
 	OK   = "ok"
 	Warn = "warn"
@@ -38,7 +33,6 @@ const (
 // Installs clone from GitHub, so a CLI gets this long before it counts as hung.
 const cliTimeout = 2 * time.Minute
 
-// Check is one of doctor's findings, with the fix for anything not ok.
 type Check struct {
 	Check  string `json:"check"`
 	Status string `json:"status"`
@@ -54,7 +48,6 @@ func (c Check) String() string {
 	return s
 }
 
-// Env looks up where cairn runs, which doctor reports alongside its checks.
 type Env struct {
 	Host, Pane, Agent func() string
 	Trail             func(session string) string
@@ -62,13 +55,11 @@ type Env struct {
 	Hooked func(session string) bool
 }
 
-// plugin is an installed plugin as an agent's plugin list shows it.
 type plugin struct {
 	ID      string
 	Enabled bool
 }
 
-// agent is a coding agent cairn's plugin installs into, driven through its CLI.
 type agent struct {
 	name, title             string
 	listMarketplaces        []string
@@ -76,11 +67,9 @@ type agent struct {
 	listPlugins             []string
 	plugins                 func(out []byte) ([]plugin, error)
 	addMarketplace, install []string
-	// enable turns a disabled plugin on, when the CLI can.
-	enable    []string
-	enableFix string
-	// hooks checks what the agent needs besides the plugin before it runs cairn's hooks.
-	hooks func() Check
+	enable                  []string
+	enableFix               string
+	hooks                   func() Check
 }
 
 var agents = []agent{
@@ -156,17 +145,14 @@ var agents = []agent{
 	},
 }
 
-// agentState is what an agent's CLI says about cairn's plugin.
 type agentState struct {
 	agent
 	present                         bool
 	err                             error
 	marketplace, installed, enabled bool
-	// trust is what hooks found.
-	trust Check
+	trust                           Check
 }
 
-// probeAgent asks the agent's CLI about the plugin, and its marketplace when asked to.
 func probeAgent(a agent, withMarketplace bool) agentState {
 	s := agentState{agent: a, present: onPath(a.name)}
 	if !s.present {
@@ -220,13 +206,11 @@ func (s agentState) check() Check {
 	return c
 }
 
-// probe is everything doctor checks, each CLI asked once.
 type probe struct {
 	path, gh Check
 	agents   []agentState
 }
 
-// probeAll runs the checks, the agents' and gh's at the same time.
 func probeAll(withMarketplace bool) probe {
 	p := probe{path: pathCheck(), agents: make([]agentState, len(agents))}
 	var wg sync.WaitGroup
@@ -270,16 +254,12 @@ func (p probe) checks(env Env) []Check {
 	return append(cs, h, s)
 }
 
-// Doctor checks cairn's install, changing nothing: this binary on PATH, gh, the plugin in
-// each agent on PATH, the Herdr.app mod, and where cairn runs.
 func Doctor(env Env) []Check { return probeAll(false).checks(env) }
 
-// Failed reports whether any check failed.
 func Failed(cs []Check) bool {
 	return slices.ContainsFunc(cs, func(c Check) bool { return c.Status == Fail })
 }
 
-// Write prints checks as lines, or as a JSON array.
 func Write(w io.Writer, cs []Check, asJSON bool) {
 	if asJSON {
 		json.MarshalWrite(w, cs)
@@ -296,8 +276,6 @@ func onPath(name string) bool {
 	return err == nil
 }
 
-// output runs a CLI and returns its stdout, or an error carrying the last line it printed
-// to stderr.
 func output(argv ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), cliTimeout)
 	defer cancel()
@@ -356,7 +334,6 @@ var codexHooks = []string{
 	Plugin + ":hooks/hooks.json:post_tool_use:0:0",
 }
 
-// codexConfig is the part of $CODEX_HOME/config.toml that says whether Codex runs hooks.
 type codexConfig struct {
 	Features struct {
 		Hooks *bool `toml:"hooks"`
@@ -372,8 +349,7 @@ type codexConfig struct {
 const codexTrustFix = "open Codex, run /hooks, and trust and enable cairn's SessionStart and PostToolUse hooks"
 
 // codexHooksCheck reads whether the user trusted cairn's hooks in Codex, which runs a
-// hook only once trusted and skips it silently otherwise. Setup can't trust them, so a
-// hook that isn't is a warning, not a failure.
+// hook only once trusted and skips it silently otherwise.
 func codexHooksCheck() Check {
 	c := Check{Check: "codex-hooks"}
 	home, _ := os.UserHomeDir()

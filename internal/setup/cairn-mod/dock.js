@@ -40,7 +40,6 @@ function unique(base, used) {
   return name;
 }
 
-// Wrap only the active tab's block, keeping the rest of the user's tree intact.
 export function dockPlan(tree) {
   const existing = dockNode(tree);
   if (existing && cairnNode(tree, "toolbar")) return { id: existing.id };
@@ -92,7 +91,6 @@ export function dockPlan(tree) {
     const dock = { id, type: "block", size: { px: 400 }, min: 280,
       content: { mod: "cairn", props: { cairnMode: "dock" } } };
     const row = { id: rowID, type: "row", children: [tab.node, dock] };
-    // The wrapper occupies the tab block's old slot; the terminal takes remaining space.
     for (const key of ["size", "min", "max", "hidden"]) {
       if (key in tab.node) { row[key] = tab.node[key]; delete tab.node[key]; }
     }
@@ -102,7 +100,6 @@ export function dockPlan(tree) {
       if (tab.parent.type === "stack") tab.parent.active = rowID;
     } else throw new Error("Cannot dock this layout: the active tab must be inside a layout container.");
   } else {
-    // Upgrading an old dock must open it in the new copy, even if it was hidden.
     const path = pathTo(copy, id);
     path.forEach((node, i) => {
       delete node.hidden;
@@ -112,7 +109,6 @@ export function dockPlan(tree) {
   return { id, layout: copy };
 }
 
-// Preparation never queues a structural command. The caller switches only on success.
 export async function prepareDock(toggle = false) {
   const source = shared("layout");
   if (typeof source !== "string" || !/^[A-Za-z0-9_-]+$/.test(source)) {

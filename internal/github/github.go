@@ -1,5 +1,3 @@
-// Package github keeps what GitHub says about PRs: one batched GraphQL request for many
-// PRs, a short-lived cache shared by every cairn process, and a CI summary per PR.
 package github
 
 import (
@@ -17,7 +15,6 @@ import (
 	"github.com/cli/go-gh/v2/pkg/api"
 )
 
-// PR is a pull request's state as cached; CI is none, fail, pending or pass.
 type PR struct {
 	Number int    `json:"number"`
 	State  string `json:"state"`
@@ -29,7 +26,6 @@ type PR struct {
 	Head   string `json:"headRefName"`
 }
 
-// Finished reports whether the PR is merged or closed.
 func (p PR) Finished() bool { return p.State == "MERGED" || p.State == "CLOSED" }
 
 type check struct {
@@ -41,8 +37,6 @@ type check struct {
 
 var failing = []string{"FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"}
 
-// ciOf sums up a PR's checks as none, fail, pending or pass; any failure wins over
-// anything still running.
 func ciOf(checks []check) string {
 	if len(checks) == 0 {
 		return "none"
@@ -60,22 +54,18 @@ func ciOf(checks []check) string {
 	return "pass"
 }
 
-// Cache keeps each PR's state in Dir for TTL, looking stale ones up with Query.
 type Cache struct {
 	Dir   string
 	TTL   time.Duration
 	Query func(urls []string) (map[string]PR, error)
 }
 
-// file is prs/<owner>/<repo>/<n>.json under Dir.
 func (c Cache) file(url string) string {
 	repo, n, _ := strings.CutLast(strings.TrimPrefix(url, "https://github.com/"), "/pull/")
 	owner, name, _ := strings.Cut(repo, "/")
 	return filepath.Join(c.Dir, "prs", dirName(owner), dirName(name), n+".json")
 }
 
-// dirName keeps a URL's owner or repo inside the cache: no GitHub name is . or .., but a
-// URL may say so.
 func dirName(s string) string {
 	if s == "." || s == ".." {
 		return strings.ReplaceAll(s, ".", "_")
@@ -83,11 +73,8 @@ func dirName(s string) string {
 	return s
 }
 
-// closedTTL is how long a closed PR stays fresh: it may be reopened, but seldom is.
 const closedTTL = time.Hour
 
-// Fresh reports whether the PR was fetched within TTL. A merged PR can't change and
-// stays fresh; a closed one stays fresh for closedTTL.
 func (c Cache) Fresh(url string) bool {
 	fi, err := os.Stat(c.file(url))
 	if err != nil {
@@ -101,7 +88,6 @@ func (c Cache) Fresh(url string) bool {
 	return ok && (p.State == "MERGED" || p.State == "CLOSED" && age < closedTTL)
 }
 
-// Read is the PR's cached state, if it has been fetched.
 func (c Cache) Read(url string) (PR, bool) {
 	var p PR
 	b, err := os.ReadFile(c.file(url))
@@ -111,7 +97,6 @@ func (c Cache) Read(url string) (PR, bool) {
 	return p, true
 }
 
-// Info is a PR's cached state, or UNKNOWN until it has been fetched.
 func (c Cache) Info(url string) PR {
 	if p, ok := c.Read(url); ok {
 		return p
@@ -121,8 +106,6 @@ func (c Cache) Info(url string) PR {
 	return PR{Number: num, State: "UNKNOWN", CI: "none"}
 }
 
-// Unknown are the PRs among urls GitHub doesn't know. Those not cached yet are asked
-// about in one request, and cached on the way.
 func (c Cache) Unknown(urls ...string) []string {
 	cached := func(url string) bool { _, ok := c.Read(url); return ok }
 	ask := slices.DeleteFunc(slices.Clone(urls), cached)
@@ -132,7 +115,6 @@ func (c Cache) Unknown(urls ...string) []string {
 	return slices.DeleteFunc(slices.Clone(ask), cached)
 }
 
-// Refresh fetches the PRs whose cache is stale, or all of them with force.
 func (c Cache) Refresh(force bool, urls []string) {
 	var stale []string
 	for _, u := range urls {
@@ -145,8 +127,6 @@ func (c Cache) Refresh(force bool, urls []string) {
 	}
 }
 
-// Fetch caches what GitHub says about each PR. A PR it doesn't know gets no cache file,
-// which is how Unknown tells it doesn't exist.
 func (c Cache) Fetch(urls []string) {
 	got, err := c.Query(urls)
 	if err != nil {
@@ -164,8 +144,6 @@ const staleLockAge = 5 * time.Minute
 
 func (c Cache) lock(key string) string { return filepath.Join(c.Dir, ".lock-"+key) }
 
-// TryLock takes key's refresh lock unless another refresh holds it, so only one runs per
-// session at a time; a stale lock is left over from a refresh that died.
 func (c Cache) TryLock(key string) bool {
 	lock := c.lock(key)
 	if err := os.MkdirAll(c.Dir, 0o755); err != nil {
@@ -177,7 +155,6 @@ func (c Cache) TryLock(key string) bool {
 	return os.Mkdir(lock, 0o755) == nil
 }
 
-// Unlock releases key's refresh lock.
 func (c Cache) Unlock(key string) { os.Remove(c.lock(key)) }
 
 func writeAtomic(file string, data []byte) error {
@@ -223,8 +200,6 @@ type prNode struct {
 
 const queryTimeout = 20 * time.Second
 
-// Query looks up every PR in one GraphQL request, one aliased repository per PR. A PR
-// GitHub doesn't know is missing from the result.
 func Query(urls []string) (map[string]PR, error) {
 	query, vars := buildQuery(urls)
 	if len(vars) == 0 {

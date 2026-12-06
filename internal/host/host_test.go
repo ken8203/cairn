@@ -10,7 +10,6 @@ import (
 	"testing"
 )
 
-// clearEnv starts a test outside every host.
 func clearEnv(t *testing.T) {
 	t.Helper()
 	for _, h := range hosts {
@@ -30,7 +29,6 @@ func TestPane(t *testing.T) {
 		{nil, ""},
 		{map[string]string{"REX_BLOCK": "block:b1"}, "b1"},
 		{map[string]string{"HC_TERMINAL_ID": "t3"}, "hc-t3.17396136072524-68dbd673"},
-		// Herdr.app, then Rex.
 		{map[string]string{"REX_BLOCK": "block:b1", "HC_TERMINAL_ID": "t3"}, "hc-t3.17396136072524-68dbd673"},
 	}
 	for _, tt := range tests {
@@ -43,7 +41,6 @@ func TestPane(t *testing.T) {
 			t.Errorf("%v: Pane = %q, want %q", tt.env, got, tt.want)
 		}
 	}
-	// cairn watch takes every host's key as it is stored, and a Rex block as Rex names it.
 	for arg, want := range map[string]string{
 		"block:b1":                      "b1",
 		"b1":                            "b1",
@@ -69,7 +66,6 @@ func TestName(t *testing.T) {
 	}
 }
 
-// Each stored key goes to its own host's lookup with the key body.
 func TestTitleDispatch(t *testing.T) {
 	var asked []string
 	hs := slices.Clone(hosts)
@@ -93,7 +89,6 @@ func TestTitleDispatch(t *testing.T) {
 	}
 }
 
-// Titles look hc panes up by what their key bodies name.
 func TestBodies(t *testing.T) {
 	for body, want := range map[string]string{"t3.1739-68db": "t3", "t3": "t3"} {
 		if got := hcAddr(body); got != want {
@@ -102,8 +97,6 @@ func TestBodies(t *testing.T) {
 	}
 }
 
-// fakeCLIs puts the scripts, named after host CLIs, first on PATH. Each logs its
-// arguments to the log it returns, then runs its body in the dir holding that log.
 func fakeCLIs(t *testing.T, scripts map[string]string) (dir string, log func() []string) {
 	t.Helper()
 	dir = t.TempDir()
@@ -136,7 +129,6 @@ func TestPanelNoPane(t *testing.T) {
 	}
 }
 
-// A CLI's failure is one line naming it.
 func TestPanelError(t *testing.T) {
 	clearEnv(t)
 	t.Setenv("REX_BLOCK", "block:b1")
@@ -147,7 +139,6 @@ func TestPanelError(t *testing.T) {
 	}
 }
 
-// A key names the pane outside its host's env, as a host's own keybinding passes it.
 func TestPanelForKey(t *testing.T) {
 	clearEnv(t)
 	tests := []struct{ key, want string }{

@@ -4,7 +4,6 @@ import { closeOverlay, exec, focused, layout, panes, props, run, shared, setShar
 import { binary } from "./binary.js";
 import { prepareDock, hideDock, dockVisible } from "./dock.js";
 
-// A remote address is qualified in the app, but cairn resolves it on that machine.
 export function targetFrom(focus, allTerminals) {
   if (!focus) return null;
   const address = focus.shown || focus.terminal;
@@ -27,7 +26,6 @@ export default class Cairn extends View {
   init(_props, cx) {
     this.toolbarMode = props()?.cairnMode === "toolbar";
     if (this.toolbarMode) {
-      // A new probe invalidates persisted acknowledgements after restart/reload.
       setShared("cairn.visibility-probe", String(Date.now()) + Math.random());
       return;
     }
@@ -47,7 +45,6 @@ export default class Cairn extends View {
     this.routeFailed = false;
     this.handle = cx.focus_handle();
     if (!this.docked && props()?.overlay && shared("cairn.mode") !== "float") {
-      // A keybinding opens a short-lived router; it never steals focus or fetches.
       if (!dockVisible(layout())) this.captureTarget();
       this.dock(cx, true);
       return;

@@ -53,7 +53,6 @@ func copyFile(t *testing.T, from, to string) {
 	}
 }
 
-// waitLog waits for the detached record to land.
 func waitLog(path string, n int) []string {
 	for range 50 {
 		if l := readURLs(path); len(l) >= n {
@@ -64,8 +63,6 @@ func waitLog(path string, n int) []string {
 	return readURLs(path)
 }
 
-// hookEnv puts the built cairn in a temp dir beside a stub cairn that logs what it would
-// record, with a temp home.
 func hookEnv(t *testing.T) (dir string, env []string) {
 	t.Helper()
 	bin, err := build()
@@ -167,7 +164,6 @@ func TestHookSessionStart(t *testing.T) {
 		}
 	}
 	want := `{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"cairn: this session is on trail t, 1/2 steps done, next \"flag on\". Run ` + "`cairn`" + ` to see it; ` + "`cairn skills get cairn`" + ` has the guide."}}` + "\n"
-	// Rex's block p1 runs the hook, its caller; p2 is another tab's.
 	bin := t.TempDir()
 	rex := `#!/bin/sh
 case "$*" in *block:p1*) echo "{\"foreground\":{\"pid\":$PPID}}" ;; *) echo '{"foreground":{"pid":1}}' ;; esac
@@ -194,12 +190,10 @@ func TestHookSessionStartFolderHint(t *testing.T) {
 	if out := runHookBin(t, dir, env, start); out != want {
 		t.Errorf("got  %s\nwant %s", out, want)
 	}
-	// Only a hint: the session stays off the trail, and no place is recorded.
 	if _, err := os.Stat(filepath.Join(dir, "home", "sessions", "s2.json")); err == nil {
 		t.Error("SessionStart wrote the session")
 	}
 
-	// In a folder whose branch is on no trail, nothing.
 	start = `{"session_id":"s2","cwd":"` + t.TempDir() + `","hook_event_name":"SessionStart","source":"startup"}`
 	if out := runHookBin(t, dir, env, start); out != "" {
 		t.Errorf("outside the repo: %q", out)

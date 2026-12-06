@@ -16,28 +16,21 @@ const (
 	pollEvery = 5 * time.Second
 	// A permission UI may resolve its own block at once, as Claude Code's auto mode does.
 	blockedAfter = 30 * time.Second
-	// An idle agent may yet wake, as when a command it left running ends.
 	stalledAfter = 15 * time.Minute
 )
 
-// ErrTimeout is Wait's error once its time is up.
 var ErrTimeout = errors.New("nothing new")
 
-// Outcome is news of a worker that calls for a look, as `cairn wait` prints it.
 type Outcome struct {
-	Worker string `json:"worker"`
-	Host   string `json:"host"`
-	Name   string `json:"name"`
-	// Status is done, partial, blocked, error, exited, gone or stalled.
-	Status  string `json:"status"`
-	Message string `json:"message,omitempty"`
-	Kind    string `json:"kind,omitempty"`
-	// Since is when the report behind the outcome arrived, zero without one.
-	Since time.Time `json:"since,omitzero"`
+	Worker  string    `json:"worker"`
+	Host    string    `json:"host"`
+	Name    string    `json:"name"`
+	Status  string    `json:"status"`
+	Message string    `json:"message,omitempty"`
+	Kind    string    `json:"kind,omitempty"`
+	Since   time.Time `json:"since,omitzero"`
 }
 
-// outcomes are those a worker's status holds at now: what its reports say, in their
-// order, then what has become of its session.
 func outcomes(w trail.Worker, s Status, now time.Time) []Outcome {
 	var out []Outcome
 	add := func(status string, r Report) {
@@ -70,14 +63,10 @@ func outcomes(w trail.Worker, s Status, now time.Time) []Outcome {
 	return out
 }
 
-// key names an outcome among those of a trail; a worker that reports again does so at a
-// new time.
 func (o Outcome) key() string {
 	return o.Worker + " " + o.Status + " " + o.Since.UTC().Format(time.RFC3339Nano)
 }
 
-// record writes on the trail what an outcome leaves behind: the PR a worker finished
-// with, or the question it is held by.
 func (o Outcome) record(trails trail.Store, name string) error {
 	switch o.Status {
 	case "done", "partial":
@@ -92,9 +81,6 @@ func (o Outcome) record(trails trail.Store, name string) error {
 	return nil
 }
 
-// editReported rewrites the keys of the outcomes reported on a trail, kept in
-// reported/<trail>.json under Dir; an edit that returns nil leaves them. The lock lets
-// waits running at once report an outcome once between them.
 func (c Cache) editReported(name string, edit func([]string) ([]string, error)) error {
 	dir := filepath.Join(c.Dir, "reported")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -120,14 +106,11 @@ func (c Cache) editReported(name string, edit func([]string) ([]string, error)) 
 	return trail.WriteAtomic(file, b)
 }
 
-// claim records o on the trail and marks it reported there, unless it already is, and
-// reports whether it did.
 func (c Cache) claim(trails trail.Store, name string, o Outcome) (claimed bool, err error) {
 	err = c.editReported(name, func(keys []string) ([]string, error) {
 		if slices.Contains(keys, o.key()) {
 			return nil, nil
 		}
-		// Recorded before it is marked, so a failed write is tried again.
 		if err := o.record(trails, name); err != nil {
 			return nil, err
 		}
@@ -137,8 +120,6 @@ func (c Cache) claim(trails trail.Store, name string, o Outcome) (claimed bool, 
 	return claimed, err
 }
 
-// reopen forgets that the sessions of workers now up were reported exited or gone. Such
-// an end has no time to tell it from the next one.
 func (c Cache) reopen(name string, up []trail.Worker) error {
 	var ends []string
 	for _, w := range up {
@@ -156,10 +137,6 @@ func (c Cache) reopen(name string, up []trail.Worker) error {
 	})
 }
 
-// Wait looks at the unticked worker steps of trail name until one has an outcome not yet
-// reported on that trail, which it records there and returns. The steps are read again
-// for every look, and what the hosts answer is cached. It gives up with ErrTimeout once
-// limit has passed, unless limit is zero.
 func (c Cache) Wait(trails trail.Store, name string, limit time.Duration) (Outcome, error) {
 	start := time.Now()
 	for {

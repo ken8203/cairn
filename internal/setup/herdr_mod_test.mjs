@@ -263,7 +263,7 @@ test('Dock wraps only the active terminal and preserves other panels, with colli
 test('floating → dock → float retains target, avoids focus stealing and prevents duplicate transitions', async () => {
   const h = openAt({ terminal: 'vps/t2', cwd: '/remote/repo', space: 'vps/space' });
   h.mod.syncTarget();
-  h.focus({ terminal: 't1', cwd: '/api' }); // A mode switch must ignore another focused terminal.
+  h.focus({ terminal: 't1', cwd: '/api' });
   const original = copy(h.rt.trees.main);
   h.mod.switchMode(h.cx);
   h.mod.switchMode(h.cx);
@@ -278,7 +278,7 @@ test('floating → dock → float retains target, avoids focus stealing and prev
   assert.equal(dock.mod.target.cwd, '/remote/repo');
   assert.equal(dock.requests.length, 1);
   dock.mod.switchMode(dock.cx);
-  dock.mod.switchMode(dock.cx); // Hidden instances must not toggle the overlay again.
+  dock.mod.switchMode(dock.cx);
   await settle(dock);
   assert.equal(h.rt.shared['cairn.mode'], 'float');
   assert.equal(h.dockNode(h.rt.trees[h.rt.shared.layout]).hidden, true);
@@ -301,7 +301,7 @@ test('saved dock mode routes reopen to show/hide, preserving dimensions across c
   h.mod.syncTarget(); h.focus(null); h.mod.switchMode(h.cx);
   await settle(h);
   const node = h.dockNode(h.rt.trees[h.rt.shared.layout]);
-  node.size.px = 517; // Native divider state as exposed by effective layout().
+  node.size.px = 517;
   const dock = harness(h.rt, { cairnMode: 'dock' });
   h.rt.overlays.add('unrelated');
   dock.mod.closePanel(); dock.mod.closePanel();
@@ -366,7 +366,7 @@ test('unsupported trees fail visibly without cloning or replacing any layout', a
     const reopen = harness(rt);
     await settle(reopen);
     assert.equal(reopen.mod.routeFailed, true);
-    reopen.mod.switchMode(reopen.cx); // Visible Float escape hatch.
+    reopen.mod.switchMode(reopen.cx);
     assert.equal(rt.shared['cairn.mode'], 'float');
     assert.equal(reopen.mod.modeError, '');
   }
@@ -488,7 +488,7 @@ test('disk collision omitted by layouts never overwrites the original personal l
   const original = rt.disk['/app/layouts/work.json'];
   const omitted = '{"type":"block","content":{"mod":"missing-mod"}}';
   rt.disk['/app/layouts/work-cairn.json'] = omitted;
-  assert.equal('work-cairn' in rt.trees, false); // layouts() omits this file.
+  assert.equal('work-cairn' in rt.trees, false);
   const h = harness(rt);
   h.mod.switchMode(h.cx);
   await settle(h);
@@ -1009,12 +1009,12 @@ test('fixed remote source follows tab moves and renames without borrowing curren
   h.focus({ terminal: 't1', tab: 'tb1', cwd: '/api' });
   h.rt.panes = h.rt.panes.filter(p => p.terminal !== 'vps/t2');
   h.mod.render(h.cx);
-  assert.equal(h.mod.target.tab, 'vps/tb2'); // Parked or shown elsewhere: membership is unknown.
+  assert.equal(h.mod.target.tab, 'vps/tb2');
   assert.equal(h.mod.target.label, '2');
   h.rt.panes.push({ terminal: 'vps/t2', tab: 'vps/tb3' });
   h.mod.render(h.cx);
   assert.equal(h.mod.target.tab, 'vps/tb3');
-  assert.equal(h.mod.target.label, null); // The new tab's metadata has not arrived.
+  assert.equal(h.mod.target.label, null);
   h.rt.spaces[0].tabs.push({ id: 'vps/tb3', name: 'moved' });
   let header = h.mod.render(h.cx).nodes[0].nodes[1];
   assert.equal(header.nodes[0], 'vps/moved');

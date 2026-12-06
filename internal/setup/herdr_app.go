@@ -14,7 +14,6 @@ import (
 //go:embed cairn-mod/*
 var herdrMod embed.FS
 
-// HerdrAppHome is the app's public configuration directory.
 func HerdrAppHome() string {
 	home, _ := os.UserHomeDir()
 	return cmp.Or(os.Getenv("HERDR_APP_HOME"), filepath.Join(cmp.Or(os.Getenv("XDG_CONFIG_HOME"), filepath.Join(home, ".config")), "herdr-app"))
@@ -32,7 +31,6 @@ const modOwnership = ".cairn-owned.json"
 
 func modHash(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
 
-// modChanges preflights every file before writing any, preserving edited assets.
 func modChanges(dir string, files map[string][]byte) (bool, error) {
 	var owned map[string]string
 	b, err := os.ReadFile(filepath.Join(dir, modOwnership))

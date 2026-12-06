@@ -13,9 +13,6 @@ import (
 	"github.com/ken8203/cairn/internal/worker"
 )
 
-// workerApp has a trail t of worker and text steps on session s1, and a host that says
-// status about each worker it names. asked counts the questions to hosts, which come at
-// once.
 func workerApp(t *testing.T, status map[string]worker.Status) (a App, asked *atomic.Int32) {
 	t.Helper()
 	a, asked = newApp(t, nil), new(atomic.Int32)
@@ -33,7 +30,6 @@ func workerApp(t *testing.T, status map[string]worker.Status) (a App, asked *ato
 
 func plain(lines []string) string { return ansi.Strip(strings.Join(lines, "\n")) }
 
-// Views answer from the cache and leave the hosts to a background `cairn __refresh`.
 func TestWorkersAnswerFromCache(t *testing.T) {
 	a, asked := workerApp(t, map[string]worker.Status{"claims": {State: "blocked", Message: "which base branch?"}})
 	var spawned [][]string
@@ -55,7 +51,6 @@ func TestWorkersAnswerFromCache(t *testing.T) {
 		if len(spawned) != 1 || !slices.Equal(spawned[0], want) {
 			t.Errorf("%s spawned %q", name, spawned)
 		}
-		// One refresh per session at a time.
 		view()
 		if len(spawned) != 1 {
 			t.Errorf("%s spawned %d refreshes at once", name, len(spawned))
@@ -69,7 +64,6 @@ func TestWorkersAnswerFromCache(t *testing.T) {
 		t.Errorf("statusline = %q, spawned %q", got, spawned)
 	}
 
-	// Once stale again, the ticked worker, which has had its answer, is left alone.
 	a.Workers.TTL = 0
 	a.Statusline(f)
 	if want := slices.Delete(slices.Clone(want), 2, 3); len(spawned) != 1 || !slices.Equal(spawned[0], want) {
@@ -96,7 +90,6 @@ func TestWorkerViews(t *testing.T) {
 	if got := plain(lines); got != want {
 		t.Errorf("show:\n%s\nwant\n%s", got, want)
 	}
-	// Blocked stands out, in bold; a message can't reach the terminal as control codes.
 	if !strings.Contains(lines[3], "\x1b[1;33mblocked: ") || strings.Contains(lines[3], "\x1b]0;") {
 		t.Errorf("blocked line %q", lines[3])
 	}
@@ -136,8 +129,6 @@ func TestWorkerData(t *testing.T) {
 	}
 }
 
-// The panel reads again sooner while its trail follows a worker, and r asks about all of
-// them however fresh.
 func TestPanelWorkers(t *testing.T) {
 	a, asked := workerApp(t, nil)
 	a.Workers.TTL = 15 * time.Second
@@ -156,7 +147,6 @@ func TestPanelWorkers(t *testing.T) {
 		t.Errorf("r asked %d times in all", asked.Load())
 	}
 
-	// With every worker ticked there is nothing to hurry for, and nobody to ask until r.
 	writeTrail(t, a, "t", "# t\n\n- [x] worker devbox/old\n- [x] worker away/x\n- [ ] release\n")
 	m.app.Workers.TTL = 0
 	m.Update(m.refresh(false)())

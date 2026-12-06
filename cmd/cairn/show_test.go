@@ -13,7 +13,6 @@ func TestShowExplicitPane(t *testing.T) {
 	repo := folderRepo(t, app)
 	t.Chdir(repo)
 	t.Setenv("CODEX_THREAD_ID", "caller")
-	// Any accidental caller lookup would ask this unavailable CLI.
 	t.Setenv("HC_TERMINAL_ID", "t99")
 	app.Sessions.Bind("caller", "mine")
 	app.Sessions.Bind("other", "theirs")

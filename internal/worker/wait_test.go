@@ -13,8 +13,6 @@ import (
 	"github.com/ken8203/cairn/internal/trail"
 )
 
-// fakeHosts answers for every host from by, keyed by worker; one without an answer is on
-// an unreachable host.
 type fakeHosts struct {
 	mu    sync.Mutex
 	by    map[string]Status
@@ -49,7 +47,6 @@ func (h *fakeHosts) query(host string, names []string) (map[string]Status, error
 	return got, nil
 }
 
-// waiter is a cache over fake hosts, and a trail t holding content.
 func waiter(t *testing.T, content string) (Cache, trail.Store, *fakeHosts) {
 	t.Helper()
 	hosts := &fakeHosts{by: map[string]Status{}}
@@ -62,17 +59,15 @@ func waiter(t *testing.T, content string) (Cache, trail.Store, *fakeHosts) {
 
 const oneWorker = "# t\n\n- [ ] worker devbox/a\n\n## Notes\n"
 
-// reporting is a session whose running programs report r alone.
 func reporting(r Report) Status {
 	return Status{State: r.State, Message: r.Message, Since: r.Since, Reports: []Report{r}}
 }
 
 func TestWaitOutcomes(t *testing.T) {
-	// Each report arrives as the wait starts, so after is how long it must stand.
 	tests := []struct {
 		name   string
 		status func(now time.Time) Status
-		want   Outcome // zero for none
+		want   Outcome
 		after  time.Duration
 	}{
 		{"done with a message, under a working agent", func(now time.Time) Status {
@@ -143,7 +138,6 @@ func TestWaitOutcomes(t *testing.T) {
 	}
 }
 
-// An outcome is returned once, by whichever wait sees it first; a later report is new.
 func TestWaitOnce(t *testing.T) {
 	c, trails, hosts := waiter(t, "# t\n\n- [ ] worker devbox/a\n- [ ] worker devbox/b\n\n## Notes\n")
 	synctest.Test(t, func(t *testing.T) {
@@ -175,7 +169,6 @@ func TestWaitOnce(t *testing.T) {
 				t.Errorf("got %q, want %q", got, want)
 			}
 		}
-		// Two waits at once report an outcome once between them.
 		hosts.set("devbox/a", reporting(Report{State: "error", Message: "boom", Since: time.Now()}))
 		got := make(chan string, 2)
 		for range 2 {
@@ -189,13 +182,11 @@ func TestWaitOnce(t *testing.T) {
 	})
 }
 
-// An ended session has no report to date it: its end is told once, and again only after
-// the session was seen up.
 func TestWaitEndsAgain(t *testing.T) {
 	c, trails, hosts := waiter(t, oneWorker)
 	synctest.Test(t, func(t *testing.T) {
 		for i, tt := range []struct {
-			status Status // an empty one leaves the host unreachable
+			status Status
 			want   string
 		}{
 			{Status{State: "gone"}, "gone"},
@@ -246,18 +237,14 @@ func TestWaitRecords(t *testing.T) {
 				t.Errorf("trail:\n%s%v\nwant:\n%s", b, err, want)
 			}
 		}
-		// Only a message that starts with a PR URL delivers a PR.
 		round(Report{State: "done", Message: "see " + pr})
 		round(Report{State: "error", Message: pr})
 		trailIs("# t\n\n- [ ] worker devbox/a\n- [ ] release\n\n## Notes\n")
 		round(Report{State: "done", Message: pr + " @ 3f2a1c9: green"})
 		with := "# t\n\n- [ ] o/r#12\n- [ ] worker devbox/a\n- [ ] release\n\n## Notes\n"
 		trailIs(with)
-		// A later round names the PR again.
 		round(Report{State: "done", Title: "partial", Message: pr + "/files: half"})
 		trailIs(with)
-		// A worker's text reaches the terminal and the trail without control characters,
-		// so it can't add a line to either.
 		o := round(Report{State: "blocked", Kind: "question\x1b", Message: "which\n- [ ] o/r#6\x1b[2J branch?"})
 		if want := "which- [ ] o/r#6[2J branch?"; o.Message != want || o.Kind != "question" {
 			t.Errorf("outcome %q, kind %q", o.Message, o.Kind)
@@ -270,8 +257,6 @@ func TestWaitRecords(t *testing.T) {
 	})
 }
 
-// The trail is read for every look, so a wait covers the workers added meanwhile and ends
-// once none is left to follow.
 func TestWaitRereadsTrail(t *testing.T) {
 	c, trails, hosts := waiter(t, "# t\n\n- [ ] worker devbox/a\n- [x] worker devbox/old\n\n## Notes\n")
 	synctest.Test(t, func(t *testing.T) {
@@ -301,7 +286,6 @@ func TestWaitRereadsTrail(t *testing.T) {
 			t.Errorf("added mid-wait: %+v after %v", r, time.Since(start))
 		}
 
-		// One question per host and look, never about the ticked one.
 		hosts.mu.Lock()
 		asked := slices.Clone(hosts.asked)
 		hosts.mu.Unlock()
@@ -309,7 +293,6 @@ func TestWaitRereadsTrail(t *testing.T) {
 		if got := slices.Compact(slices.Clone(asked)); !slices.Equal(got, []string{"devbox: a", "other: b"}) || len(asked) != 5 {
 			t.Errorf("asked %q", asked)
 		}
-		// What the hosts said is cached for the views.
 		if got := c.Status(trail.Worker{Host: "devbox", Name: "a"}); got.State != "working" {
 			t.Errorf("cached %+v", got)
 		}

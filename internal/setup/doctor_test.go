@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// The fake CLIs keep their state as files in $FAKE and log each run to $FAKE/log; PATH
-// holds only them, so they call other programs by absolute path.
 const (
 	fakeClaude = `#!/bin/sh
 echo "claude $*" >> "$FAKE/log"
@@ -47,8 +45,6 @@ trusted_hash = "sha256:bb"
 `
 )
 
-// fakes puts the named fake CLIs, and this test binary as cairn, alone on PATH, with an
-// empty CODEX_HOME. It returns the dir the fakes keep their state in.
 func fakes(t *testing.T, names ...string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -81,7 +77,6 @@ func touch(t *testing.T, dir, name, content string) {
 	}
 }
 
-// nowhere is an Env outside any host or agent session.
 var nowhere = Env{
 	Host:   func() string { return "" },
 	Pane:   func() string { return "" },
@@ -152,7 +147,6 @@ func TestDoctorWhere(t *testing.T) {
 	if got := Doctor(env); got[len(got)-1].String() != "ok session: s1, no trail yet" {
 		t.Errorf("no trail: %v", got[len(got)-1])
 	}
-	// A session started before cairn's plugin was installed never ran its hook.
 	env.Hooked = func(string) bool { return false }
 	if got := Doctor(env); got[len(got)-1].String() != "warn session: s1, no trail yet; cairn's hook hasn't run in this session; fix: restart this agent session to load cairn's hooks" {
 		t.Errorf("not hooked: %v", got[len(got)-1])

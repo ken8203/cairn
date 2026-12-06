@@ -1,5 +1,3 @@
-// Package host knows the terminal cairn runs in: the pane running it, a label for the
-// work there, and the title of any pane cairn has recorded.
 package host
 
 import (
@@ -17,43 +15,26 @@ import (
 	"time"
 )
 
-// host is a terminal whose panes cairn can tell apart.
 type host struct {
-	// name is what the user knows the host by.
-	name string
-	// prefix starts its pane keys, as <prefix>-<body>; Rex's keys have none.
+	name   string
 	prefix string
-	// env holds the current pane's id inside this host.
-	env string
-	// key is the body of a pane id's key, empty when it can't name the pane process alone.
-	key func(id string) string
-	// tab is the name the user gave the current pane's tab, or empty when they gave none.
-	tab func() string
-	// label names the wider place the current pane is in, such as its session.
-	label func() string
-	// title is the title of the pane a key body names.
-	title func(body string) string
-	// holds reports whether the pane a key body names runs cairn; nil trusts the env.
-	holds func(body string) bool
-	// dir is the folder of the program in the foreground of the pane a key body names.
-	dir func(body string) string
-	// panel toggles the panel running w beside the pane a key body names, or with close
-	// only closes it.
-	panel func(body string, w watch, close bool) error
-	// rename labels the pane a key body names, if it holds the panel; nil can't.
+	env    string
+	key    func(id string) string
+	tab    func() string
+	label  func() string
+	title  func(body string) string
+	holds  func(body string) bool
+	dir    func(body string) string
+	panel  func(body string, w watch, close bool) error
 	rename func(body, label string)
 }
 
-// hosts in detection order. Any other terminal has no panes. Rex, which has no prefix,
-// comes last.
 var hosts = []host{hc, rex}
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
-// Sanitize turns what a file name can't hold into -.
 func Sanitize(s string) string { return strings.Trim(unsafeName.ReplaceAllString(s, "-"), "-") }
 
-// current is the host cairn runs in and the pane id it gives, if any.
 func current() (host, string) {
 	for _, h := range hosts {
 		if id := os.Getenv(h.env); id != "" {
@@ -63,7 +44,6 @@ func current() (host, string) {
 	return host{}, ""
 }
 
-// Pane is the key of the pane cairn runs in, or empty outside a host with panes.
 func Pane() string {
 	h, id := current()
 	if id == "" {
@@ -76,15 +56,11 @@ func Pane() string {
 	return h.prefix + "-" + body
 }
 
-// Name is the host whose pane cairn runs in, from the environment alone, or empty; Pane
-// may still find no pane there.
 func Name() string {
 	h, _ := current()
 	return h.name
 }
 
-// Tab is the name the user gave the current pane's tab, such as a renamed Rex window, or
-// empty when they gave none. One tab holds one piece of work, so it names a trail best.
 func Tab() string {
 	h, id := current()
 	if id == "" {
@@ -93,8 +69,6 @@ func Tab() string {
 	return h.tab()
 }
 
-// Label names the wider place the current pane is in, such as its Rex session, or is
-// empty. A session holds many tabs, so it names a trail after Tab and the PR's branch.
 func Label() string {
 	h, id := current()
 	if id == "" {
@@ -103,9 +77,6 @@ func Label() string {
 	return h.label()
 }
 
-// NamePanel labels the panel's pane after what it shows, as `cairn · checkout-v2 3/8`,
-// where its host can, so a Rex pane header names the trail. A label is cosmetic, so a
-// failure is dropped.
 func NamePanel(what string) {
 	h, id := current()
 	if id == "" || h.rename == nil {
@@ -118,7 +89,6 @@ func NamePanel(what string) {
 	h.rename(h.key(id), label)
 }
 
-// isPanel reports whether a label is one the panel gives its pane.
 func isPanel(label string) bool {
 	return label == panelTitle || strings.HasPrefix(label, panelPrefix)
 }
@@ -132,8 +102,6 @@ func named(name string) string {
 	return name
 }
 
-// Key validates a stored pane key or Rex block, and resolves hc-t1 on the local core.
-// Invalid or unavailable keys return empty.
 func Key(s string) string {
 	s = strings.TrimPrefix(s, "block:")
 	if s == "" || s == "." || s == ".." || Sanitize(s) != s {
@@ -161,7 +129,6 @@ func Key(s string) string {
 	return s
 }
 
-// Title is the title of the pane a stored key names, or empty when its host doesn't know it.
 func Title(key string) string { return title(hosts, key) }
 
 func title(hs []host, key string) string {
@@ -169,15 +136,11 @@ func title(hs []host, key string) string {
 	return h.title(body)
 }
 
-// Holds reports whether the pane a key names runs cairn, as one inherited from an
-// environment set elsewhere may not. Hosts that can't tell trust it.
 func Holds(key string) bool {
 	h, body := lookup(hosts, key)
 	return h.holds == nil || h.holds(body)
 }
 
-// Dir is the folder of the program in the foreground of the pane a key names, or empty
-// when its host doesn't know it.
 func Dir(key string) string {
 	h, body := lookup(hosts, key)
 	if h.dir == nil {
@@ -186,7 +149,6 @@ func Dir(key string) string {
 	return h.dir(body)
 }
 
-// lineage is cairn's process and its ancestors, nearest first.
 func lineage() []int {
 	out, err := cli("", "ps", "-A", "-o", "pid=,ppid=")
 	if err != nil {
@@ -206,8 +168,6 @@ func lineage() []int {
 	return pids
 }
 
-// lookup is the host a stored key belongs to, by its prefix, and the key's body; a key
-// without one is Rex's, the last host.
 func lookup(hs []host, key string) (host, string) {
 	for _, h := range hs {
 		if body, ok := strings.CutPrefix(key, h.prefix+"-"); ok {
@@ -217,29 +177,20 @@ func lookup(hs []host, key string) (host, string) {
 	return hs[len(hs)-1], key
 }
 
-// decode decodes what a CLI prints into out, leaving out as it was when the CLI fails.
 func decode(out any, name string, args ...string) {
 	if b, err := cli("", name, args...); err == nil {
 		json.Unmarshal(b, out)
 	}
 }
 
-// ErrNoPanel is Panel's error in a terminal without panes.
 var ErrNoPanel = errors.New("this terminal has no API to open it; run `cairn watch` in a split")
 
-// panelTitle names the pane, layer or terminal holding the panel, which is how a toggle
-// finds it again.
 const panelTitle = "cairn"
 
-// panelPrefix starts the label of a panel that names what it shows.
 const panelPrefix = panelTitle + " · "
 
 const cliTimeout = 10 * time.Second
 
-// Panel toggles the trail panel, `cairn watch <key> --dir <dir>`, beside the pane a key
-// names, or the current pane without one, or with close only closes it. cairn is the
-// absolute path of this binary, dir the folder whose trail shows when the pane's session
-// has none, and trail the one the panel will show, which tells its panel from another's.
 func Panel(cairn, key, dir, trail string, close bool) error {
 	if key == "" {
 		if h, _ := current(); h.panel == nil {
@@ -253,11 +204,8 @@ func Panel(cairn, key, dir, trail string, close bool) error {
 	return h.panel(body, watch{cairn, key, dir, trail}, close)
 }
 
-// watch is what the panel runs: the cairn binary, the pane key it watches, and the folder
-// to fall back to; and the trail it shows.
 type watch struct{ cairn, key, dir, trail string }
 
-// label is what the panel first labels its pane; it adds its progress once it has read it.
 func (w watch) label() string {
 	if w.trail == "" {
 		return panelTitle
@@ -265,7 +213,6 @@ func (w watch) label() string {
 	return panelPrefix + w.trail
 }
 
-// argv is the panel's command: `cairn watch <key>`, with the folder to fall back to.
 func (w watch) argv() []string {
 	argv := []string{w.cairn, "watch", w.key}
 	if w.dir != "" {
@@ -274,7 +221,6 @@ func (w watch) argv() []string {
 	return argv
 }
 
-// cli runs a host's CLI with stdin, failing on the first line it printed about the error.
 func cli(stdin, name string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), cliTimeout)
 	defer cancel()

@@ -10,15 +10,12 @@ import (
 	"time"
 )
 
-// A worker step end to end: the binary answers from the cache, its detached refresh asks
-// a fake rex, and only `cairn done` ticks the step.
 func TestWorkerStep(t *testing.T) {
 	bin, err := build()
 	if err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	// The refresh runs the `cairn` beside the running binary.
 	cairn := filepath.Join(dir, "cairn")
 	copyFile(t, bin, cairn)
 	rex := `#!/bin/sh
@@ -47,7 +44,6 @@ echo '{"sessions":{"probe":{"blocks":[{"running":true,"records":[{"app":"delegat
 	if got := run("show", "--json"); !strings.Contains(got, `"kind":"worker","text":"devbox/probe  unknown","done":false,"state":"unknown","host":"devbox","name":"probe"}`) {
 		t.Errorf("before the host answers: %s", got)
 	}
-	// The detached refresh caches the answer, then lets its lock go.
 	cache, lock := filepath.Join(home, "cache", "workers", "devbox", "probe.json"), filepath.Join(home, "cache", ".lock-s1")
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 		_, cached := os.Stat(cache)
@@ -76,8 +72,6 @@ echo '{"sessions":{"probe":{"blocks":[{"running":true,"records":[{"app":"delegat
 	}
 }
 
-// `cairn wait` from the outside: a finished worker's line, the PR it leaves on the trail,
-// and exit 124 once there is nothing new in time.
 func TestWait(t *testing.T) {
 	bin, err := build()
 	if err != nil {
@@ -126,6 +120,5 @@ echo '{"sessions":{"fix-login":{"blocks":[{"running":true,"records":[{"app":"cla
 	if want := "# t\n\n- [ ] acme/api#12\n- [ ] worker devbox/fix-login\n\n## Notes\n"; err != nil || string(b) != want {
 		t.Errorf("trail:\n%s%v", b, err)
 	}
-	// A later run has heard it already.
 	fails("cairn: nothing new within 1s", 124, "wait", "--for", "1")
 }

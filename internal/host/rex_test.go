@@ -60,7 +60,6 @@ func TestRexPanel(t *testing.T) {
 		t.Errorf("rex read %q", b)
 	}
 
-	// The panel falls back to the caller's folder, and is told apart by its trail.
 	dir, _ = fakeCLIs(t, map[string]string{"rex": "cat > stdin"})
 	if err := Panel(cairn, "", "/w/my repo", "checkout-v2", false); err != nil {
 		t.Fatal(err)
@@ -70,7 +69,6 @@ func TestRexPanel(t *testing.T) {
 	}
 }
 
-// The panel names its own block after its trail, but not a block the user labelled.
 func TestRexNamePanel(t *testing.T) {
 	for label, want := range map[string][]string{
 		"cairn":                   {"rex block inspect block:b1 --json", "rex block rename block:b1 cairn · checkout-v2 3/8"},
@@ -85,7 +83,7 @@ func TestRexNamePanel(t *testing.T) {
 		t.Run(label, func(t *testing.T) { wantLog(t, log(), want...) })
 	}
 	clearEnv(t)
-	NamePanel("checkout-v2 3/8") // outside every host, it does nothing
+	NamePanel("checkout-v2 3/8")
 }
 
 func TestRexPanelLua(t *testing.T) {
@@ -130,8 +128,6 @@ esac`})
 	}
 }
 
-// A block holds cairn when its foreground program is cairn or an ancestor of it. A Codex
-// app-server started from another tab's shell, or from a block that is gone, is not.
 func TestRexHolds(t *testing.T) {
 	clearEnv(t)
 	t.Setenv("REX_SESSION", "session:s1")
@@ -148,7 +144,6 @@ esac`})
 	if !slices.Contains(log(), "rex block call -s session:s1 -b block:mine process {}") {
 		t.Errorf("ran %q", log())
 	}
-	// Hosts that can't tell trust their env.
 	if !Holds("hc-t3." + hcScope) {
 		t.Error("Herdr.app terminal not trusted")
 	}

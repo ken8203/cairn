@@ -45,7 +45,6 @@ func TestCache(t *testing.T) {
 	if got := c.Status(a); !reflect.DeepEqual(got, Status{State: Unknown}) || c.Fresh(a) || c.Asked(a) {
 		t.Errorf("before asking: %+v", got)
 	}
-	// One question per host, each worker once.
 	if got := ask(false, a, b, a, d); !slices.Equal(got, []string{"devbox: a b", "other: d"}) {
 		t.Errorf("asked %q", got)
 	}
@@ -62,8 +61,6 @@ func TestCache(t *testing.T) {
 	if got := ask(false, a, b, d); !slices.Equal(got, []string{"devbox: b"}) || !c.Asked(b) {
 		t.Errorf("asked %q for the stale one", got)
 	}
-	// A forced refresh asks about all; a host that fails leaves its workers unknown, and
-	// is not asked again at once.
 	down["devbox"] = true
 	if got := ask(true, a, d); !slices.Equal(got, []string{"devbox: a", "other: d"}) {
 		t.Errorf("forced: %q", got)

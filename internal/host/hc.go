@@ -10,7 +10,6 @@ import (
 	"strings"
 )
 
-// hc keys follow a logical terminal across shell recovery on the same core.
 var hc = host{
 	name:   "Herdr.app",
 	prefix: "hc",
@@ -48,7 +47,6 @@ type hcTerminal struct {
 	Title  string `json:"title"`
 	Name   string `json:"name"`
 	Labels struct {
-		// Where is "<space> / <tab>" for a terminal shown in the app.
 		Where string `json:"where"`
 	} `json:"labels"`
 }
@@ -61,29 +59,23 @@ func hcGet(addr string) hcTerminal {
 	return t
 }
 
-// hcAddr is the terminal address an hc key body names.
 func hcAddr(body string) string {
 	addr, _, _ := strings.Cut(body, ".")
 	return addr
 }
 
-// hcSpace is the space in a terminal's where label.
 func hcSpace(where string) string {
 	space, _, _ := strings.Cut(where, " / ")
 	return strings.TrimSpace(space)
 }
 
-// hcTab is the tab in a terminal's where label; one nobody renamed is its number.
 func hcTab(where string) string {
 	_, tab, _ := strings.Cut(where, " / ")
 	return strings.TrimSpace(tab)
 }
 
-// hcPanelLabels are the labels Herdr.app places a terminal by: a terminal that carries
-// another's space and tab is shown beside it.
 var hcPanelLabels = []string{"herdr.space", "herdr.tab"}
 
-// hcPanel runs the panel as a terminal beside this one, or ends the one running.
 func hcPanel(body string, w watch, close bool) error {
 	addr := hcAddr(body)
 	name := panelTitle + "-" + addr

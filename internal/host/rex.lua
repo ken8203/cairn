@@ -1,8 +1,3 @@
--- toggle floats a layer running args.command along the right of the window holding
--- args.block, or minimizes or restores the floating layer that already shows args.name, the
--- trail this pane's panel shows; another trail's panel in the window gives way to it. With
--- args.close it only closes the window's panels. A panel labels its block args.label, or
--- args.prefix, its trail and its progress.
 local function toggle(args)
   local view, err = rex.session.view{}
   if not view then error(err) end
@@ -22,7 +17,6 @@ local function toggle(args)
     if layer.kind ~= "tiled" then
       for _, block in ipairs(layer.blocks) do
         local label = block.label or ""
-        -- A panel without a trail is labelled args.label alone, which starts every label.
         local mine = label == args.name or (args.name ~= args.label and starts(label, args.name .. " "))
         if args.close and (label == args.label or starts(label, args.prefix)) then
           rex.session.close_layer{ layer_id = layer.layer_id }

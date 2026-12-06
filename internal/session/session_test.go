@@ -23,7 +23,6 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// newStore is a state dir in a temp dir, with a host that gives no label.
 func newStore(t *testing.T) Store {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "cairn")
@@ -98,8 +97,6 @@ func TestNoteHooked(t *testing.T) {
 		os.Chtimes(filepath.Join(s.hookedDir(), key), expired, expired)
 	}
 
-	// A session starting again keeps its own marker alive, and a new session's marker
-	// sweeps out the expired ones.
 	for _, key := range []string{"s1", "s2"} {
 		if err := s.NoteHooked(key); err != nil {
 			t.Fatal(err)
@@ -119,7 +116,6 @@ func TestNotePaneExpires(t *testing.T) {
 	os.Chtimes(s.pointerFile("old"), expired, expired)
 	os.Chtimes(s.pointerFile("kept"), expired, expired)
 
-	// An agent still running in a pane keeps its pointer alive without rewriting it.
 	if err := s.NotePane("s1", "kept"); err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +158,6 @@ func TestSessionFile(t *testing.T) {
 	}
 }
 
-// A hook's record and an agent's `cairn use` run at once without losing either.
 func TestSessionConcurrentWrites(t *testing.T) {
 	s := newStore(t)
 	const n = 20
@@ -198,7 +193,6 @@ func TestClaim(t *testing.T) {
 		}
 	}
 
-	// The branch names a trail ahead of the label, which a session's other tabs share.
 	if got, _ := s.claim(key, "jay/checkout"); got != "jay-checkout" {
 		t.Errorf("branch over label = %q", got)
 	}
@@ -210,7 +204,7 @@ func TestClaim(t *testing.T) {
 	tab = ""
 
 	label = "///"
-	os.WriteFile(s.Trails.File("jay-fix-it"), []byte("# jay-fix-it\n"), 0o644) // another session's trail
+	os.WriteFile(s.Trails.File("jay-fix-it"), []byte("# jay-fix-it\n"), 0o644)
 	if got, _ := s.claim(key, "jay/fix: it"); got != "jay-fix-it-2" {
 		t.Errorf("branch name = %q", got)
 	}
@@ -219,8 +213,6 @@ func TestClaim(t *testing.T) {
 		t.Errorf("key name = %q", got)
 	}
 
-	// A derived name is made valid rather than refused, and passed over when nothing of
-	// it is left.
 	tab = ".env: fix"
 	if got, _ := s.claim(key, ""); got != "env-fix" {
 		t.Errorf("tab led by a dot = %q", got)
@@ -231,8 +223,6 @@ func TestClaim(t *testing.T) {
 	}
 }
 
-// gitRepo is a git repo with an origin remote and a commit on branch, and a worktree of
-// it on a second branch.
 func gitRepo(t *testing.T, origin, branch string) (repo, worktree string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -335,7 +325,6 @@ func TestResolveDir(t *testing.T) {
 		t.Errorf("without trails: %q", got)
 	}
 
-	// A PR whose head GitHub hasn't told yet matches nothing.
 	write("old", "# old\n\n- [ ] O/R#1\n", 2*time.Hour)
 	write("other-repo", "# other-repo\n\n- [ ] o/s#2\n", 0)
 	heads["https://github.com/o/s/pull/2"] = "feat/x"
@@ -347,19 +336,17 @@ func TestResolveDir(t *testing.T) {
 		t.Errorf("by PR head = %q", got)
 	}
 
-	// Of several matching trails, the one changed last.
 	write("new", "# new\n\n- [ ] free\n- [ ] o/r#3\n", time.Hour)
 	heads["https://github.com/o/r/pull/3"] = "feat/x"
 	if got := resolve(repo); got != "new" {
 		t.Errorf("several = %q", got)
 	}
 
-	// The worktree's branch has no PR yet, but a session recorded one from it.
 	if got := resolve(wt); got != "" {
 		t.Errorf("worktree without a match: %q", got)
 	}
 	write("w", "# w\n\n- [ ] o/q#9\n", 0)
-	s.Record("s2", "https://github.com/o/q/pull/9", false, "", Place{wt, "o/r", "wt-branch"}) // not on a trail
+	s.Record("s2", "https://github.com/o/q/pull/9", false, "", Place{wt, "o/r", "wt-branch"})
 	if got := resolve(wt); got != "" {
 		t.Errorf("a session without a trail: %q", got)
 	}
@@ -368,7 +355,6 @@ func TestResolveDir(t *testing.T) {
 	if got := resolve(wt); got != "w" {
 		t.Errorf("by place = %q", got)
 	}
-	// A PR match beats a place.
 	s.Record("s1", "https://github.com/o/q/pull/9", false, "", Place{repo, "o/r", "feat/x"})
 	if got := resolve(repo); got != "new" {
 		t.Errorf("PR head vs place = %q", got)
@@ -409,7 +395,6 @@ func TestFind(t *testing.T) {
 	}
 }
 
-// A pane that doesn't hold cairn, as one an inherited env names, keeps its pointer.
 func TestNotePaneHolds(t *testing.T) {
 	s := newStore(t)
 	s.NotePane("s1", "p1")
@@ -423,7 +408,6 @@ func TestNotePaneHolds(t *testing.T) {
 	if _, err := os.Stat(s.pointerFile("p2")); err == nil {
 		t.Error("p2 got a pointer")
 	}
-	// A pointer already right is asked about only when it is due a touch.
 	s.NotePane("s1", "p1")
 	old := time.Now().Add(-touchAge - time.Hour)
 	os.Chtimes(s.pointerFile("p1"), old, old)
