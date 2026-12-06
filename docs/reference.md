@@ -62,7 +62,9 @@ so adding it again is safe. A step written before its PR exists
 becomes that PR with `cairn link <n> <pr>`, which also drops any other entry for it. A
 PR whose base branch is another step's head is shown as stacked, with a hint once that
 base has merged. Every row is numbered; the numbers are what `done` and `link` take. A
-PR's ref is a link to it (OSC 8), blue and underlined.
+PR's ref is a link to it (OSC 8), blue and underlined, with a red curly underline while its
+CI fails, and its state is a chip in GitHub's color for it. A PR URL in a worker's message or a note shows as
+`repo#n`, linked and dotted underlined. Notes show their month and day, wrapped beside them.
 
 Writes take a lock and replace the trail atomically, so sessions adding steps at the same
 time don't lose one.
@@ -312,7 +314,7 @@ README's [Panel](../README.md#panel) section shows how to bind it.
 
 | Host | Panel |
 | --- | --- |
-| Rex | a floating layer over the window, labelled `cairn` (`rex do - -b <block>` with a Lua script cairn carries) |
+| Rex | a floating layer along the right of the window, labelled `cairn · <trail> <done>/<total>`; toggling minimizes and restores the window's panel for the same trail, and replaces one for another trail (`rex do - -b <block>` with a Lua script cairn carries) |
 | Herdr.app | a native `cairn` mod in saved Floating/Dock mode; otherwise a terminal named `cairn-<address>` from `hc run` |
 
 Rex starts an action's programs without the terminal's environment, where `rex` itself
@@ -326,6 +328,16 @@ The TUI panel opens on the cached PR and worker states and asks for the stale on
 them, fits itself to its pane as it's resized, and refreshes every 60 seconds, or every 15
 while its trail has an unticked worker step. Its number keys tick a worker step as they do
 a text step.
+
+It heads the trail with a progress bar, and folds steps finished before it showed them
+into one `✓ <n> done` line, which `d` expands and folds again. A step that finishes while
+shown keeps its row until `d` folds it, so the rows below don't shift under the keys and
+a key pressed again unticks its step. The rows it lists are numbered for its keys, so
+while finished steps are folded a row's number is not its step's. The watched pane and the
+last refresh sit above the keys at the bottom. In Rex the panel labels its own block
+`cairn · <trail> <done>/<total>`, which the pane header shows, and leaves a block the user
+labelled alone. A minimized panel keeps refreshing, so it shows the latest state when
+restored.
 
 ### Herdr.app panel
 

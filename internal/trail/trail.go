@@ -69,6 +69,21 @@ func LeadingURL(s string) string {
 	return ""
 }
 
+// ReplaceURLs replaces each PR URL in s with what f makes of it.
+func ReplaceURLs(s string, f func(url string) string) string {
+	return urlPattern.ReplaceAllStringFunc(s, f)
+}
+
+// SplitNote parts a note line Load returned into its date, YYYY-MM-DD or an older MM-DD,
+// and its text; an undated note has no date.
+func SplitNote(line string) (date, text string) {
+	text = strings.TrimPrefix(line, "- ")
+	if loc := datedNote.FindStringIndex(text); loc != nil {
+		return strings.TrimSpace(text[:loc[1]]), text[loc[1]:]
+	}
+	return "", text
+}
+
 // ParseRef reads owner/repo#n, or a PR URL as one, from the start of s.
 func ParseRef(s string) string {
 	if u := LeadingURL(s); u != "" {

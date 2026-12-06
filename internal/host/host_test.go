@@ -131,7 +131,7 @@ const cairn = "/opt/my bin/cairn"
 
 func TestPanelNoPane(t *testing.T) {
 	clearEnv(t)
-	if err := Panel(cairn, "", "", false); !errors.Is(err, ErrNoPanel) {
+	if err := Panel(cairn, "", "", "", false); !errors.Is(err, ErrNoPanel) {
 		t.Errorf("Panel outside every host = %v", err)
 	}
 }
@@ -141,7 +141,7 @@ func TestPanelError(t *testing.T) {
 	clearEnv(t)
 	t.Setenv("REX_BLOCK", "block:b1")
 	fakeCLIs(t, map[string]string{"rex": "echo 'not running\nstart rex' >&2; exit 1"})
-	err := Panel(cairn, "", "", false)
+	err := Panel(cairn, "", "", "", false)
 	if err == nil || !strings.HasSuffix(err.Error(), "/rex do: not running") {
 		t.Errorf("Panel = %v", err)
 	}
@@ -156,7 +156,7 @@ func TestPanelForKey(t *testing.T) {
 	}
 	for _, tt := range tests {
 		_, log := fakeCLIs(t, map[string]string{"rex": "", "hc": ""})
-		Panel(cairn, tt.key, "", false)
+		Panel(cairn, tt.key, "", "", false)
 		if got := log()[0]; got != tt.want {
 			t.Errorf("Panel(%q) ran %q", tt.key, got)
 		}

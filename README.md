@@ -19,7 +19,7 @@ on its own trail. Sessions share one only when asked to (`cairn use <name>`), so
 teammate, or tomorrow's session, can pick up exactly where you left off.
 
 <p align="center">
-  <img src="docs/demo.webp" width="900" alt="Claude Code in Rex opens a PR, cairn puts it on the trail, and the floating panel is refreshed, edited, scrolled and closed">
+  <img src="docs/demo.webp" width="900" alt="Claude Code in Rex opens a PR, cairn puts it on the trail, and the panel in a sidebar is refreshed, edited, expanded to show finished steps and hidden">
 </p>
 
 ## Install
@@ -83,7 +83,7 @@ cairn link <n> <pr>    turn free-text step n into that PR once it's open
 cairn done <n>         tick (or untick) free-text or worker step n
 cairn wait             block until a worker on the trail has news, printed as JSON
 cairn note <text>      append a note
-cairn panel            open or close the trail beside this pane
+cairn panel            show or hide the trail beside this pane
 ```
 
 A trail's name starts with a letter or digit and uses letters, digits, `.`, `_` and `-`.
@@ -100,7 +100,7 @@ bind it to a key to toggle it yourself.
 `cairn watch` in a split.
 
 <details>
-<summary><b>Rex</b>: a floating layer over the window</summary>
+<summary><b>Rex</b>: a floating sidebar over the window, minimized when toggled off</summary>
 
 Add an action to `init.lua`:
 
@@ -160,6 +160,7 @@ Inside the TUI panel (the native Herdr.app floating panel uses clickable PR link
 | Key | Action |
 | --- | --- |
 | <kbd>1</kbd>–<kbd>9</kbd> | open that row's PR in the browser gh uses, or tick that step |
+| <kbd>d</kbd> | list finished steps, or fold them into one line again |
 | <kbd>e</kbd> | edit the trail in `$EDITOR` |
 | <kbd>r</kbd> | refresh from GitHub now |
 | <kbd>j</kbd>/<kbd>k</kbd>, arrows, mouse wheel | scroll a trail taller than the panel |

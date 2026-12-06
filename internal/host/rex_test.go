@@ -51,43 +51,61 @@ func TestRexPanel(t *testing.T) {
 	clearEnv(t)
 	t.Setenv("REX_BLOCK", "block:b1")
 	dir, log := fakeCLIs(t, map[string]string{"rex": "cat > stdin"})
-	if err := Panel(cairn, "", "", true); err != nil {
+	if err := Panel(cairn, "", "", "", true); err != nil {
 		t.Fatal(err)
 	}
 	wantLog(t, log(), "rex do - -b block:b1")
-	want := rexPanelLua + `return toggle(rex.json.decode([==[{"block":"block:b1","command":["/opt/my bin/cairn","watch","b1"],"close":true,"label":"cairn"}]==]))` + "\n"
+	want := rexPanelLua + `return toggle(rex.json.decode([==[{"block":"block:b1","command":["/opt/my bin/cairn","watch","b1"],"close":true,"name":"cairn","label":"cairn","prefix":"cairn · "}]==]))` + "\n"
 	if b, _ := os.ReadFile(filepath.Join(dir, "stdin")); string(b) != want {
 		t.Errorf("rex read %q", b)
 	}
 
-	// The panel falls back to the caller's folder.
+	// The panel falls back to the caller's folder, and is told apart by its trail.
 	dir, _ = fakeCLIs(t, map[string]string{"rex": "cat > stdin"})
-	if err := Panel(cairn, "", "/w/my repo", false); err != nil {
+	if err := Panel(cairn, "", "/w/my repo", "checkout-v2", false); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(filepath.Join(dir, "stdin")); !strings.Contains(string(b), `"command":["/opt/my bin/cairn","watch","b1","--dir","/w/my repo"],"close":false`) {
+	if b, _ := os.ReadFile(filepath.Join(dir, "stdin")); !strings.Contains(string(b), `"command":["/opt/my bin/cairn","watch","b1","--dir","/w/my repo"],"close":false,"name":"cairn · checkout-v2"`) {
 		t.Errorf("rex read %q", b)
 	}
+}
+
+// The panel names its own block after its trail, but not a block the user labelled.
+func TestRexNamePanel(t *testing.T) {
+	for label, want := range map[string][]string{
+		"cairn":                   {"rex block inspect block:b1 --json", "rex block rename block:b1 cairn · checkout-v2 3/8"},
+		"cairn · checkout-v2 2/8": {"rex block inspect block:b1 --json", "rex block rename block:b1 cairn · checkout-v2 3/8"},
+		"cairn · checkout-v2 3/8": {"rex block inspect block:b1 --json"},
+		"logs":                    {"rex block inspect block:b1 --json"},
+	} {
+		clearEnv(t)
+		t.Setenv("REX_BLOCK", "block:b1")
+		_, log := fakeCLIs(t, map[string]string{"rex": `[ "$2" = inspect ] && echo '{"block":{"label":"` + label + `"}}'; true`})
+		NamePanel("checkout-v2 3/8")
+		t.Run(label, func(t *testing.T) { wantLog(t, log(), want...) })
+	}
+	clearEnv(t)
+	NamePanel("checkout-v2 3/8") // outside every host, it does nothing
 }
 
 func TestRexPanelLua(t *testing.T) {
 	clearEnv(t)
 	t.Setenv("REX_BLOCK", "block:b1")
-	got, err := RexPanelLua(cairn, "", "", false)
+	got, err := RexPanelLua(cairn, "", "", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(got, rexPanelLua) || !strings.Contains(got, `"block":"block:b1"`) {
 		t.Errorf("RexPanelLua = %q", got)
 	}
-	if got2, _ := RexPanelLua(cairn, "b1", "", false); got2 != got {
+	if got2, _ := RexPanelLua(cairn, "b1", "", "", false); got2 != got {
 		t.Errorf("RexPanelLua for the named block = %q, want %q", got2, got)
 	}
-	if _, err := RexPanelLua(cairn, "hc-t3."+hcScope, "", false); err == nil {
+	if _, err := RexPanelLua(cairn, "hc-t3."+hcScope, "", "", false); err == nil {
 		t.Error("RexPanelLua for a Herdr.app terminal succeeded")
 	}
 	clearEnv(t)
-	if _, err := RexPanelLua(cairn, "", "", false); err == nil {
+	if _, err := RexPanelLua(cairn, "", "", "", false); err == nil {
 		t.Error("RexPanelLua outside Rex succeeded")
 	}
 }

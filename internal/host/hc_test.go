@@ -99,7 +99,7 @@ esac`
 		if tt.live {
 			os.WriteFile(filepath.Join(dir, "live"), nil, 0o644)
 		}
-		if err := Panel(cairn, "hc-t3."+hcScope, "", tt.close); err != nil {
+		if err := Panel(cairn, "hc-t3."+hcScope, "", "", tt.close); err != nil {
 			t.Fatalf("%s: %v", tt.name, err)
 		}
 		wantLog(t, log(), tt.want...)

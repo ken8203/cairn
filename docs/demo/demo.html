@@ -16,12 +16,13 @@ body{background:radial-gradient(120% 140% at 0% 0%,#f9d7b3 0%,#f0a868 38%,#e07a4
 .input{position:absolute;left:22px;right:22px;bottom:42px;height:42px;border:1px solid #cfcac0;border-radius:8px;padding:9px 12px;white-space:pre}
 .status{position:absolute;left:34px;bottom:12px;height:21px;white-space:pre;font-size:13px;border-radius:4px;padding:0 6px;margin-left:-6px}
 .cursor{display:inline-block;width:8px;height:17px;background:var(--ink);vertical-align:-3px;margin-left:1px}
-.layer{position:absolute;left:108px;top:92px;width:864px;height:281px;border-radius:10px;background:var(--panel);
-  box-shadow:0 0 0 .5px rgba(0,0,0,.18),0 12px 40px rgba(60,40,20,.28);transform-origin:50% 30%;opacity:0}
+.layer{position:absolute;left:592px;top:44px;width:474px;height:542px;border-radius:10px;background:var(--panel);
+  box-shadow:0 0 0 .5px rgba(0,0,0,.18),0 12px 40px rgba(60,40,20,.28);transform-origin:100% 0;opacity:0}
 .layer .bar{height:30px;font-size:11.5px}
-.layer .body{padding:0 16px;font-size:13.5px;line-height:20px}
+.layer .body{position:absolute;top:30px;bottom:10px;left:0;right:0;padding:0 14px;font-size:13px;line-height:20px}
 .layer .l{height:20px;border-radius:4px;margin:0 -6px;padding:0 6px}
-.view{height:160px;overflow:hidden}
+.foot{position:absolute;left:14px;right:14px;bottom:0}
+.chip{color:#fff} .chip.g{background:#1f883d} .chip.p{background:#8250df} .chip.d{background:#59636e}
 .key{position:absolute;right:36px;bottom:104px;display:flex;gap:6px;transform-origin:100% 100%}
 .key span{font:600 16px -apple-system,sans-serif;color:#4a463f;background:#fff;border-radius:8px;min-width:34px;text-align:center;padding:7px 11px;box-shadow:0 1px 0 #cfc9bd,0 4px 12px rgba(0,0,0,.16)}
 .cap{position:absolute;left:0;right:0;bottom:30px;display:flex;justify-content:center}
@@ -34,7 +35,7 @@ body{background:radial-gradient(120% 140% at 0% 0%,#f9d7b3 0%,#f0a868 38%,#e07a4
   <div class="input" id="input"></div>
   <div class="status" id="status"></div>
   <div class="layer" id="layer">
-    <div class="bar"><span>›_ cairn</span></div>
+    <div class="bar"><span id="label">›_ cairn</span></div>
     <div class="body" id="panel"></div>
   </div>
   <div class="key" id="key"></div>
@@ -60,7 +61,7 @@ const lines = [
 ];
 // [time, label, hold]
 const keys = [[9.6, "⌃ ⌘ P", 1.0], [11.8, "r"], [13.4, "e"], [14.3, "o"], [15.7, "esc"],
-  [17.3, "j"], [17.6, "j"], [17.9, "j"], [18.2, "j"], [18.5, "j"], [19.3, "k"], [19.55, "k"], [19.8, "k"], [20.05, "k"], [20.3, "k"], [21.0, "q"]];
+  [17.6, "d"], [19.4, "d"], [20.6, "⌃ ⌘ P", 1.0]];
 const added = "update the status page";
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const ease = (x) => 1 - Math.pow(1 - clamp(x), 3);
@@ -98,32 +99,36 @@ function editor(t) {
   return lines + `<div class="l" style="background:#e9e5dc"> checkout-v2.md${opened ? " [+]" : ""}<span style="float:right">${row + 1},${col + 1}  All </span></div>` +
     `<div class="l">${cmd === "-- INSERT --" ? `<span class="b">${cmd}</span>` : cmd}</div>`;
 }
+const chip = (c, label) => `<span class="chip ${c}"> ${label} </span>${" ".repeat(8 - label.length - 2)}`;
+const bar = (done, total) => { const n = Math.floor(done * 10 / total); return `<span class="te">${"▰".repeat(n)}</span><span class="faint">${"▱".repeat(10 - n)}</span>`; };
 function panelBody(t) {
+  const fresh = t >= 12.1, edited = t >= 16.6, all = t >= 17.6 && t < 19.4;
+  const total = edited ? 8 : 7;
+  const foot = `<div class="foot"><div class="l"><span class="dim">~/acme/api · ${fresh ? "14:33" : "14:32"}</span></div>` +
+    `<div class="l"><span class="faint">1-9 open/tick · d done · e edit · r refresh · q close</span></div></div>`;
   if (t >= 13.6 && t < 16.6) return editor(t);
-  const fresh = t >= 12.1, edited = t >= 16.6;
   const g121 = Math.max(pulse(t, 10.3, 0.9), pulse(t, 12.1, 0.8));
+  const rows = [
+    [`<span class="te b">▶</span> ${fresh ? '<span class="g">●</span>' : '<span class="a">◌</span>'} <span class="ln">api#121</span>  ${chip("g", "open")} Retry failed checkouts${fresh ? '  <span class="dim">approved</span>' : ""}`, g121],
+    [`  <span class="a">◌</span> <span class="ln">web#45</span>   ${chip("g", "open")} Checkout v2 page`],
+    [`    <span class="ln">ios#77</span>   ${chip("d", "draft")} Checkout v2 on iOS`],
+    [`  ☐ release api 1.4`],
+    [`  ☐ staging: enable CHECKOUT_V2`],
+    [`  ☐ announce checkout v2`],
+    ...(edited ? [[`  ☐ ${added}`, pulse(t, 17.0, 1.0)]] : []),
+  ];
+  const done = [`  <span class="dim">✓</span> <span class="ln">api#118</span>  ${chip("p", "merged")} <span class="dim">Add the checkout API</span>`, pulse(t, 17.7, 0.9)];
+  const listed = all ? [done, ...rows] : rows;
   const body = [
-    [`<span class="b">checkout-v2</span>  <span class="dim">1/${edited ? 8 : 7} done</span>`],
+    [`<span class="b">checkout-v2</span>  ${bar(1, total)}  <span class="dim">1/${total}</span>`],
     [``],
-    [`<span class="dim">1</span>   <span class="dim">✓</span> <span class="ln">api#118</span>   <span class="p">merged</span> Add the checkout API     <span class="dim">approved</span>`],
-    [`<span class="dim">2</span> <span class="te">▶</span> ${fresh ? '<span class="g">●</span>' : '<span class="a">◌</span>'} <span class="ln">api#121</span>   <span class="g">open  </span> Retry failed checkouts${fresh ? '   <span class="dim">approved</span>' : ""}`, g121],
-    [`<span class="dim">3</span>   <span class="a">◌</span> <span class="ln">web#45</span>    <span class="g">open  </span> Checkout v2 page`],
-    [`<span class="dim">4</span>     <span class="ln">ios#77</span>    <span class="dim">draft </span> Checkout v2 on iOS`],
-    [`<span class="dim">5</span>   ☐ release api 1.4`],
-    [`<span class="dim">6</span>   ☐ staging: enable CHECKOUT_V2`],
-    [`<span class="dim">7</span>   ☐ announce checkout v2`],
-    ...(edited ? [[`<span class="dim">8</span>   ☐ ${added}`, pulse(t, 17.4, 1.0)]] : []),
+    ...(all ? [] : [[`      <span class="dim">✓ 1 done  d show</span>`, pulse(t, 19.5, 0.9)]]),
+    ...listed.map(([h, a], i) => [`<span class="dim">${String(i + 1).padStart(2)}</span> ${h}`, a]),
     [``],
     [`<span class="b">Notes</span>`],
-    [`  <span class="dim">-</span> 2026-11-02 #45 waiting on design review`],
+    [`  <span class="dim">11-02</span>  #45 waiting on design review`],
   ];
-  const down = keys.filter(([at, k]) => k === "j" && t >= at).length;
-  const up = keys.filter(([at, k]) => k === "k" && t >= at).length;
-  const top = Math.max(0, Math.min(down - up, body.length - 8));
-  return `<div class="l"><span class="dim">~/acme/api · ${fresh ? "14:33" : "14:32"}</span></div><div class="l"></div>` +
-    `<div class="view"><div style="transform:translateY(${-top * 20}px)">` +
-    body.map(([h, a]) => `<div class="l" style="background:${glow(a || 0)}">  ${h}</div>`).join("") +
-    `</div></div><div class="l"></div><div class="l"><span class="dim">1-9 open PR / tick step · e edit · r refresh · q close</span></div>`;
+  return body.map(([h, a]) => `<div class="l" style="background:${glow(a || 0)}">${h}</div>`).join("") + foot;
 }
 function setT(t) {
   let html = lines.filter(([at]) => t >= at).map(([at, h, dur]) => `<div class="l">${dur ? typed(h, (t - at) / dur) : h}</div>`).join("");
@@ -144,10 +149,11 @@ function setT(t) {
     key.style.transform = `scale(${age < 0.1 ? 0.92 + 0.8 * age : 1})`;
   } else key.style.opacity = 0;
   const layer = document.getElementById("layer");
-  const o = ease((t - 10.0) / 0.35) * (1 - ease((t - 21.15) / 0.3));
+  const o = ease((t - 10.0) / 0.35) * (1 - ease((t - 20.75) / 0.3));
   layer.style.opacity = o;
-  layer.style.transform = `translateY(${(1 - o) * 10}px) scale(${0.97 + 0.03 * o})`;
+  layer.style.transform = `translateX(${(1 - o) * 16}px) scale(${0.97 + 0.03 * o})`;
   document.getElementById("panel").innerHTML = panelBody(t);
+  document.getElementById("label").textContent = `›_ cairn · checkout-v2 1/${t >= 16.6 ? 8 : 7}`;
 }
 const m = location.hash.match(/t=([\d.]+)/);
 setT(m ? +m[1] : 12.5);
