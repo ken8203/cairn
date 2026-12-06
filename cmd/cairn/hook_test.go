@@ -106,12 +106,12 @@ func TestHookSpawnsRecord(t *testing.T) {
 		{
 			"Claude Code push after cd",
 			`{"session_id":"a61fbdc6-1","cwd":"/abs","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"cd sub && git push -u origin HEAD"},"tool_response":{"stdout":"","stderr":"To github.com:o/r.git","interrupted":false,"isImage":false,"noOutputExpected":false}}`,
-			[]string{"record --session a61fbdc6-1 --own -C /abs/sub pane=block:p1"},
+			[]string{"__record a61fbdc6-1 --own -C /abs/sub pane=block:p1"},
 		},
 		{
 			"Codex pr create",
 			`{"session_id":"01a19fee-0b76","turn_id":"t","cwd":"/abs","hook_event_name":"PostToolUse","model":"m","tool_name":"Bash","tool_input":{"command":"gh pr create --fill"},"tool_response":"https://github.com/o/r/pull/998\n"}`,
-			[]string{"record --session 01a19fee-0b76 --own -C /abs https://github.com/o/r/pull/998 pane=block:p1"},
+			[]string{"__record 01a19fee-0b76 --own -C /abs https://github.com/o/r/pull/998 pane=block:p1"},
 		},
 		{
 			"unrelated command",

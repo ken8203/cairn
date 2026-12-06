@@ -93,8 +93,8 @@ func TestRecordArgs(t *testing.T) {
 		{[]string{"--own", "-C", "sub"}, recordOpts{own: true, dir: "sub"}},
 		{[]string{"-R", "o/r", "12"}, recordOpts{dir: ".", repo: "o/r", target: "12"}},
 		{[]string{"12", "-Ro/r"}, recordOpts{dir: ".", repo: "o/r", target: "12"}},
-		{[]string{"--session", "s1", "--own", "https://github.com/o/r/pull/5"}, recordOpts{own: true, session: "s1", dir: ".", target: "https://github.com/o/r/pull/5"}},
-		{[]string{"-C", "/abs", "--session", "s1", "--own"}, recordOpts{own: true, session: "s1", dir: "/abs"}},
+		{[]string{"--own", "https://github.com/o/r/pull/5"}, recordOpts{own: true, dir: ".", target: "https://github.com/o/r/pull/5"}},
+		{[]string{"-C", "/abs", "--own"}, recordOpts{own: true, dir: "/abs"}},
 		{nil, recordOpts{dir: "."}},
 	}
 	for _, tt := range tests {

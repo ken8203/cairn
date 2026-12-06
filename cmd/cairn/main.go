@@ -57,7 +57,7 @@ session that joins it. cairn's agent hook records the PRs each session touches.
   cairn skills list          the guides for agents built into cairn
   cairn skills get <topic> [--full]   print a guide: cairn (using it), setup
   cairn hook                 handle a Claude Code or Codex hook payload on stdin
-  cairn record [--own] [--session id] [-C dir] [-R repo] [pr]   remember a PR (the hook runs this)
+  cairn record [--own] [-C dir] [-R repo] [pr]   remember a PR for this session
 `
 
 func main() {
@@ -309,20 +309,15 @@ func run(app ui.App, args []string) error {
 		}
 		fmt.Print(app.Statusline(app.Find(agent, pane(), dir())))
 	case "record":
-		o := recordArgs(args[1:])
-		if o.session != "" && !trail.ValidName(o.session) {
-			return fmt.Errorf("invalid session id %q", o.session)
+		if err := enter(agent); err != nil {
+			return err
 		}
-		as := cmp.Or(o.session, agent)
-		if cmp.Or(as, pane()) == "" {
-			return nil
+		return record(app, key(), recordArgs(args[1:]))
+	case "__record":
+		if len(args) < 2 || !trail.ValidName(args[1]) {
+			return fmt.Errorf("invalid session id %q", arg(1))
 		}
-		if o.session == "" {
-			if err := enter(as); err != nil {
-				return err
-			}
-		}
-		return record(app, cmp.Or(as, pane()), o)
+		return record(app, args[1], recordArgs(args[2:]))
 	case "__refresh":
 		if len(args) < 2 {
 			return nil
@@ -441,8 +436,8 @@ func waitLimit(args []string) (time.Duration, error) {
 }
 
 type recordOpts struct {
-	own                        bool
-	session, dir, repo, target string
+	own               bool
+	dir, repo, target string
 }
 
 func recordArgs(args []string) recordOpts {
@@ -453,15 +448,12 @@ func recordArgs(args []string) recordOpts {
 		switch {
 		case a == "--own":
 			o.own = true
-		case (a == "-C" || a == "-R" || a == "--session") && i+1 < len(args):
+		case (a == "-C" || a == "-R") && i+1 < len(args):
 			i++
-			switch a {
-			case "-C":
+			if a == "-C" {
 				o.dir = args[i]
-			case "-R":
+			} else {
 				o.repo = args[i]
-			default:
-				o.session = args[i]
 			}
 		case strings.HasPrefix(a, "-C") && len(a) > 2:
 			o.dir = a[2:]
@@ -516,7 +508,7 @@ func runHook(app ui.App, in io.Reader, out io.Writer) {
 	switch p.Event {
 	case "PostToolUse":
 		for _, args := range hook.Records(p) {
-			app.Spawn(slices.Concat([]string{"record", "--session", p.SessionID}, args)...)
+			app.Spawn(slices.Concat([]string{"__record", p.SessionID}, args)...)
 		}
 	case "SessionStart":
 		app.Sessions.NoteHooked(p.SessionID)

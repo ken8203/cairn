@@ -285,8 +285,8 @@ not seen; `cairn add` them.
 PRs the agent authors (create, push) join the session's trail ahead of its first
 unfinished free-text step and behind the PRs already there, so they keep the order they
 were opened in; a trail is started if the session has none. The hook keys the session by
-the id the agent hands it, and asks GitHub from a detached `cairn record`, so it returns
-at once and never fails the agent's command. That `cairn record` has left the pane's
+the id the agent hands it, and asks GitHub from a detached `cairn __record`, so it returns
+at once and never fails the agent's command. That `__record` has left the pane's
 process tree, so it leaves the pane's pointer alone; `SessionStart` and the agent's own
 cairn commands point the pane.
 

@@ -38,12 +38,12 @@ Codex trusts a hook by the hash of its definition, so `hooks/hooks.json` never c
 
 `cairn hook` returns at once and never fails the agent's command. It parses the Bash
 command with `mvdan.cc/sh` (`internal/hook`) and hands the GitHub lookup to a detached
-`cairn record`.
+`cairn __record`.
 
 ## Background work
 
 Work that shouldn't hold up a command runs detached through `spawn` in
-`cmd/cairn/main.go`: `cairn record` from the hook and `__refresh` for stale PRs and
+`cmd/cairn/main.go`: `__record` from the hook and `__refresh` for stale PRs and
 workers. `spawn`
 runs the `cairn` beside the running binary, not the one on `PATH`. A lock in the cache
 dir (`TryLock`) keeps one refresh per session running at a time.
