@@ -314,7 +314,7 @@ README's [Panel](../README.md#panel) section shows how to bind it.
 
 | Host | Panel |
 | --- | --- |
-| Rex | a floating layer over the window, labelled `cairn` (`rex do - -b <block>` with a Lua script cairn carries) |
+| Rex | a floating layer along the right of the window, labelled `cairn · <trail> <done>/<total>`; toggling minimizes and restores the window's panel for the same trail, and replaces one for another trail (`rex do - -b <block>` with a Lua script cairn carries) |
 | Herdr.app | a native `cairn` mod in saved Floating/Dock mode; otherwise a terminal named `cairn-<address>` from `hc run` |
 
 Rex starts an action's programs without the terminal's environment, where `rex` itself
@@ -334,7 +334,10 @@ into one `✓ <n> done` line, which `d` expands and folds again. A step that fin
 shown keeps its row until `d` folds it, so the rows below don't shift under the keys and
 a key pressed again unticks its step. The rows it lists are numbered for its keys, so
 while finished steps are folded a row's number is not its step's. The watched pane and the
-last refresh sit above the keys at the bottom.
+last refresh sit above the keys at the bottom. In Rex the panel labels its own block
+`cairn · <trail> <done>/<total>`, which the pane header shows, and leaves a block the user
+labelled alone. A minimized panel keeps refreshing, so it shows the latest state when
+restored.
 
 ### Herdr.app panel
 

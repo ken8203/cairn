@@ -83,7 +83,7 @@ cairn link <n> <pr>    turn free-text step n into that PR once it's open
 cairn done <n>         tick (or untick) free-text or worker step n
 cairn wait             block until a worker on the trail has news, printed as JSON
 cairn note <text>      append a note
-cairn panel            open or close the trail beside this pane
+cairn panel            show or hide the trail beside this pane
 ```
 
 A trail's name starts with a letter or digit and uses letters, digits, `.`, `_` and `-`.
@@ -100,7 +100,7 @@ bind it to a key to toggle it yourself.
 `cairn watch` in a split.
 
 <details>
-<summary><b>Rex</b>: a floating layer over the window</summary>
+<summary><b>Rex</b>: a floating sidebar over the window, minimized when toggled off</summary>
 
 Add an action to `init.lua`:
 

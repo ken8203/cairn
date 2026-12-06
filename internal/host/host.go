@@ -40,6 +40,8 @@ type host struct {
 	// panel toggles the panel running w beside the pane a key body names, or with close
 	// only closes it.
 	panel func(body string, w watch, close bool) error
+	// rename labels the pane a key body names, if it holds the panel; nil can't.
+	rename func(body, label string)
 }
 
 // hosts in detection order. Any other terminal has no panes. Rex, which has no prefix,
@@ -99,6 +101,26 @@ func Label() string {
 		return ""
 	}
 	return h.label()
+}
+
+// NamePanel labels the panel's pane after what it shows, as `cairn · checkout-v2 3/8`,
+// where its host can, so a Rex pane header names the trail. A label is cosmetic, so a
+// failure is dropped.
+func NamePanel(what string) {
+	h, id := current()
+	if id == "" || h.rename == nil {
+		return
+	}
+	label := panelTitle
+	if what != "" {
+		label = panelPrefix + what
+	}
+	h.rename(h.key(id), label)
+}
+
+// isPanel reports whether a label is one the panel gives its pane.
+func isPanel(label string) bool {
+	return label == panelTitle || strings.HasPrefix(label, panelPrefix)
 }
 
 // named is a tab's name, or empty for one still called by its number, as Herdr.app
@@ -209,13 +231,16 @@ var ErrNoPanel = errors.New("this terminal has no API to open it; run `cairn wat
 // finds it again.
 const panelTitle = "cairn"
 
+// panelPrefix starts the label of a panel that names what it shows.
+const panelPrefix = panelTitle + " · "
+
 const cliTimeout = 10 * time.Second
 
 // Panel toggles the trail panel, `cairn watch <key> --dir <dir>`, beside the pane a key
 // names, or the current pane without one, or with close only closes it. cairn is the
-// absolute path of this binary, and dir the folder whose trail shows when the pane's
-// session has none.
-func Panel(cairn, key, dir string, close bool) error {
+// absolute path of this binary, dir the folder whose trail shows when the pane's session
+// has none, and trail the one the panel will show, which tells its panel from another's.
+func Panel(cairn, key, dir, trail string, close bool) error {
 	if key == "" {
 		if h, _ := current(); h.panel == nil {
 			return ErrNoPanel
@@ -225,12 +250,20 @@ func Panel(cairn, key, dir string, close bool) error {
 		}
 	}
 	h, body := lookup(hosts, key)
-	return h.panel(body, watch{cairn, key, dir}, close)
+	return h.panel(body, watch{cairn, key, dir, trail}, close)
 }
 
 // watch is what the panel runs: the cairn binary, the pane key it watches, and the folder
-// to fall back to.
-type watch struct{ cairn, key, dir string }
+// to fall back to; and the trail it shows.
+type watch struct{ cairn, key, dir, trail string }
+
+// label is what the panel first labels its pane; it adds its progress once it has read it.
+func (w watch) label() string {
+	if w.trail == "" {
+		return panelTitle
+	}
+	return panelPrefix + w.trail
+}
 
 // argv is the panel's command: `cairn watch <key>`, with the folder to fall back to.
 func (w watch) argv() []string {

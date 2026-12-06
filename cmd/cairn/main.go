@@ -47,7 +47,8 @@ session that joins it. cairn's agent hook records the PRs each session touches.
   cairn note <text>          append a note
   cairn edit [name]          open a trail in $EDITOR
   cairn watch [pane] [--dir <path>]   keep a pane's view on screen (the panel)
-  cairn panel [--close] [pane]   open or close a pane's panel in the terminal it runs in
+  cairn panel [--close] [pane]   show or hide a pane's panel in the terminal it runs in
+                            Rex: a sidebar layer, minimized and restored by each toggle
                             Herdr.app: fixes selected terminal until closed; Cairn button toggles saved mode; first open creates Dock + toolbar (Esc/q close, r refresh when focused)
   cairn panel --lua [block]  print Rex's toggle as Lua, for an init.lua action
   cairn statusline           Claude Code statusline segment
@@ -90,12 +91,13 @@ func where(app ui.App) setup.Env {
 func newApp(home string) ui.App {
 	trails := trail.Store{Dir: filepath.Join(home, "trails")}
 	return ui.App{
-		Sessions: session.Store{Dir: home, Trails: trails, Tab: host.Tab, Label: host.Label, Holds: host.Holds},
-		Cache:    github.Cache{Dir: filepath.Join(home, "cache"), TTL: ttl, Query: github.Query},
-		Workers:  worker.Cache{Dir: filepath.Join(home, "cache"), TTL: workerTTL, Query: rexWorkers},
-		Title:    host.Title,
-		Dir:      host.Dir,
-		Spawn:    spawn,
+		Sessions:  session.Store{Dir: home, Trails: trails, Tab: host.Tab, Label: host.Label, Holds: host.Holds},
+		Cache:     github.Cache{Dir: filepath.Join(home, "cache"), TTL: ttl, Query: github.Query},
+		Workers:   worker.Cache{Dir: filepath.Join(home, "cache"), TTL: workerTTL, Query: rexWorkers},
+		Title:     host.Title,
+		Dir:       host.Dir,
+		Spawn:     spawn,
+		NamePanel: host.NamePanel,
 	}
 }
 
@@ -286,7 +288,8 @@ func run(app ui.App, args []string) error {
 		closeOnly := slices.Contains(args[1:], "--close")
 		if slices.Contains(args[1:], "--lua") {
 			// An init.lua action runs this in Rex's own folder, which names no trail.
-			lua, err := host.RexPanelLua(self, target, "", closeOnly)
+			pane := cmp.Or(target, host.Pane())
+			lua, err := host.RexPanelLua(self, pane, "", app.PanelTrail(pane, ""), closeOnly)
 			if err != nil {
 				return err
 			}
@@ -298,7 +301,7 @@ func run(app ui.App, args []string) error {
 				return err
 			}
 		}
-		err = host.Panel(self, target, wd, closeOnly)
+		err = host.Panel(self, target, wd, app.PanelTrail(cmp.Or(target, host.Pane()), wd), closeOnly)
 		if errors.Is(err, host.ErrNoPanel) {
 			fmt.Println("cairn panel:", err)
 			return nil

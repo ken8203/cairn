@@ -89,6 +89,9 @@ func (a App) Find(agent, pane, dir string) session.Found {
 	return a.Sessions.Find(agent, pane, dir, a.Head)
 }
 
+// PanelTrail is the trail the panel shows for a pane, falling back to the folder dir.
+func (a App) PanelTrail(pane, dir string) string { return a.findPane(pane, dir).Trail }
+
 // findPane is what the panel shows for a pane: the trail of the session it last ran, else
 // of the folder dir, else of the folder of the program in it.
 func (a App) findPane(pane, dir string) session.Found {
