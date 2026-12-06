@@ -28,19 +28,29 @@ var ciMark = map[string]string{"pass": "\x1b[32m●\x1b[0m", "fail": "\x1b[31m�
 // waiting on whoever reads this.
 var workerColor = map[string]string{"blocked": "1;33", "error": "31", "exited": "31", "working": "36", "done": "32"}
 
+// stateStyle is a PR state's chip: its label in white on GitHub's color for the state.
 var stateStyle = map[string]struct{ label, color string }{
-	"OPEN":    {"open", "32"},
-	"MERGED":  {"merged", "35"},
-	"CLOSED":  {"closed", "31"},
-	"UNKNOWN": {"…", "2"},
+	"OPEN":    {"open", "48;2;31;136;61"},
+	"MERGED":  {"merged", "48;2;130;80;223"},
+	"CLOSED":  {"closed", "48;2;207;34;46"},
+	"UNKNOWN": {"…", grayChip},
 }
 
-// A PR row's width besides its ref, title and hint.
+const grayChip = "48;2;89;99;110"
+
+// A PR row's width besides its ref, title and hint, and the widest state chip.
 const (
-	prRowChrome   = 21
+	prRowChrome   = 23
+	chipWidth     = 8
 	hintGap       = 3
 	minTitleWidth = 12
 )
+
+// barWidth is how many cells a trail's progress bar takes.
+const barWidth = 10
+
+// The ✓ of collapsed finished steps lines up with the marks of the steps below it.
+const markIndent = "      "
 
 const (
 	ownerTitleWidth = 24
@@ -62,6 +72,9 @@ type App struct {
 	Dir func(pane string) string
 	// Spawn starts a detached `cairn <args>`, which runs background refreshes.
 	Spawn func(args ...string) error
+	// NamePanel labels the panel's pane after what it shows, where its host can; nil
+	// can't.
+	NamePanel func(what string)
 }
 
 // Editor is $EDITOR, or vi, opening file.
@@ -105,7 +118,7 @@ func (a App) Show(f session.Found, width int) []string {
 	a.Cache.Refresh(false, b.urls())
 	a.read(b)
 	a.readOwners(b)
-	return render(b, width).lines
+	return render(b, width, nil).lines
 }
 
 // Data is a trail and the PRs its session touched as `cairn show --json` prints them,
@@ -409,7 +422,8 @@ func (a App) readOwners(b *board) {
 	}
 }
 
-// key is the number of the target just added; steps keep their `cairn done` number.
+// key is the number of the target just added, which is its step's `cairn done` number
+// unless the panel folds finished steps away.
 func (v *view) key() string {
 	s := fmt.Sprintf("%2d", len(v.targets))
 	return s[len(s)-2:]
@@ -419,7 +433,7 @@ func (v *view) prLine(p github.PR, url string, width int, marker string, refWidt
 	title := trail.Clean(p.Title)
 	style := stateStyle[p.State]
 	if p.State == "OPEN" && p.Draft {
-		style.label, style.color = "draft", "2"
+		style.label, style.color = "draft", grayChip
 	}
 	switch p.Review {
 	case "APPROVED":
@@ -446,9 +460,14 @@ func (v *view) prLine(p github.PR, url string, width int, marker string, refWidt
 		title = ansi.Truncate(title, max(rest, minTitleWidth), "…")
 	}
 	// OSC 8 links the ref, blue and underlined so it reads as one; an underline color
-	// alone is too faint, and Rex ignores palette ones. Padding stays outside the link.
-	line := fmt.Sprintf(" %s %s %s %s\x1b]8;;%s\x1b\\\x1b[34;4m%s\x1b[24;39m\x1b]8;;\x1b\\%*s \x1b[%sm%-6s\x1b[0m %s",
-		dim(v.key()), marker, mark, indent, url, ref, refWidth-ansi.StringWidth(indent+ref), "", style.color, style.label, title)
+	// alone is too faint. A failing CI curls it red. Padding stays outside the link.
+	underline := "4"
+	if p.State == "OPEN" && p.CI == "fail" {
+		underline = "4:3;58:5:1"
+	}
+	chip := fmt.Sprintf("\x1b[38;2;255;255;255;%sm %s \x1b[0m%*s", style.color, style.label, chipWidth-ansi.StringWidth(style.label)-2, "")
+	line := fmt.Sprintf(" %s %s %s %s\x1b]8;;%s\x1b\\\x1b[34;%sm%s\x1b[24;59;39m\x1b]8;;\x1b\\%*s %s %s",
+		dim(v.key()), marker, mark, indent, url, underline, ref, refWidth-ansi.StringWidth(indent+ref), "", chip, title)
 	if hint != "" {
 		line += "  " + dim(hint)
 	}
@@ -460,8 +479,9 @@ func repoOf(url string) string {
 	return repo
 }
 
-// render lays a session's board out; width 0 leaves titles whole.
-func render(b *board, width int) *view {
+// render lays a session's board out; width 0 leaves titles whole. The steps fold leaves
+// out, nil for none, are counted on one line instead.
+func render(b *board, width int, fold func(step) bool) *view {
 	v := &view{}
 	var untracked []string
 
@@ -482,12 +502,27 @@ func render(b *board, width int) *view {
 			}
 		}
 
-		v.lines = append(v.lines, bold(b.name)+"  "+dim(fmt.Sprintf("%d/%d done", done, len(b.steps))))
+		v.lines = append(v.lines, bold(b.name)+"  "+bar(done, len(b.steps))+"  "+dim(fmt.Sprintf("%d/%d", done, len(b.steps))))
 		if b.via == "dir" {
 			v.lines = append(v.lines, dim(fmt.Sprintf("found by folder: %s on %s — `cairn use %s` to join", filepath.Base(b.place.Dir), b.place.Branch, b.name)))
 		}
 		v.lines = append(v.lines, "")
+		if fold == nil {
+			fold = func(step) bool { return false }
+		}
+		folded := 0
+		for _, s := range b.steps {
+			if fold(s) {
+				folded++
+			}
+		}
+		if folded > 0 {
+			v.lines = append(v.lines, markIndent+dim(fmt.Sprintf("✓ %d done  d show", folded)))
+		}
 		for i, s := range b.steps {
+			if fold(s) {
+				continue
+			}
 			marker := " "
 			if i == next {
 				marker = "\x1b[1;36m▶\x1b[0m"
@@ -497,7 +532,7 @@ func render(b *board, width int) *view {
 				text := trail.Clean(s.Value)
 				if s.Kind == trail.WorkerStep {
 					// A ticked step is dim all over, which a color inside would end.
-					text = s.workerLine(!s.done())
+					text = linkPRs(s.workerLine(!s.done()))
 				}
 				if s.done() {
 					text = dim("✓ " + text)
@@ -532,7 +567,7 @@ func render(b *board, width int) *view {
 		if len(b.notes) > 0 {
 			v.lines = append(v.lines, "", bold("Notes"))
 			for _, n := range b.notes {
-				v.lines = append(v.lines, "  "+n)
+				v.lines = append(v.lines, noteLines(n, width)...)
 			}
 		}
 		for _, url := range b.touched {
@@ -562,6 +597,50 @@ func render(b *board, width int) *view {
 		v.lines = append(v.lines, "", dim("No trail yet. `cairn use <name>` starts one for this session."))
 	}
 	return v
+}
+
+// bar is a trail's progress as a bar of barWidth cells.
+func bar(done, total int) string {
+	n := 0
+	if total > 0 {
+		n = done * barWidth / total
+	}
+	var s string
+	if n > 0 {
+		s = "\x1b[36m" + strings.Repeat("▰", n) + "\x1b[0m"
+	}
+	if n < barWidth {
+		s += dim(strings.Repeat("▱", barWidth-n))
+	}
+	return s
+}
+
+// linkPRs shortens the PR URLs in a line to repo#n, linked and underlined dotted.
+func linkPRs(s string) string {
+	return trail.ReplaceURLs(s, func(url string) string {
+		return "\x1b]8;;" + url + "\x1b\\\x1b[4:4m" + shortRef(trail.Ref(url)) + "\x1b[24m\x1b]8;;\x1b\\"
+	})
+}
+
+// noteLines lays a note out as its month and day, then its text wrapped beside them; width
+// 0 leaves it whole.
+func noteLines(n string, width int) []string {
+	date, text := trail.SplitNote(n)
+	head := "  - "
+	if date != "" {
+		head = "  " + dim(date[len(date)-len("01-02"):]) + "  "
+	}
+	text = linkPRs(text)
+	indent := ansi.StringWidth(head)
+	if width > indent+minTitleWidth {
+		text = ansi.Wrap(text, width-indent, "")
+	}
+	lines := strings.Split(text, "\n")
+	for i := range lines {
+		lines[i] = strings.Repeat(" ", indent) + lines[i]
+	}
+	lines[0] = head + lines[0][indent:]
+	return lines
 }
 
 // progress counts a trail's finished steps and finds the first unfinished one.

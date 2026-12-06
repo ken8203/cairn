@@ -15,7 +15,7 @@ import (
 	"github.com/ken8203/cairn/internal/trail"
 )
 
-const keysHelp = "1-9 open PR / tick step · e edit · r refresh · q close"
+const keysHelp = "1-9 open/tick · d done · e edit · r refresh · q close"
 
 // panel is the view of the session last run in a pane, kept on screen. A
 // refresh reads the session, its files and PRs into a board off the UI goroutine; layout
@@ -29,8 +29,13 @@ type panel struct {
 	clock         string
 	top           int
 	width, height int
-	gen           int // the latest refresh; only it schedules the next
-	err           error
+	all           bool // finished steps are listed, not counted
+	// listed holds the steps shown unfinished since finished ones were last folded, which
+	// stay in their rows once finished, so a row's key keeps acting on the same step.
+	listed map[string]bool
+	named  string // what the panel's pane is labelled after
+	gen    int    // the latest refresh; only it schedules the next
+	err    error
 }
 
 type (
@@ -92,14 +97,26 @@ func (m *panel) interval() time.Duration {
 
 func (m *panel) layout() {
 	if m.b != nil {
-		m.v = render(m.b, m.width)
+		if m.listed == nil {
+			m.listed = map[string]bool{}
+		}
+		for _, s := range m.b.steps {
+			if !s.done() {
+				m.listed[s.Value] = true
+			}
+		}
+		var fold func(step) bool
+		if !m.all {
+			fold = func(s step) bool { return s.done() && !m.listed[s.Value] }
+		}
+		m.v = render(m.b, m.width, fold)
 	}
 	m.scroll(0)
 }
 
-// The heading, a blank, a blank and the footer frame the body.
+// A blank, the pane and clock, and the keys frame the body.
 const (
-	frameLines = 4
+	frameLines = 3
 	minRoom    = 3
 )
 
@@ -119,13 +136,14 @@ func (m *panel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.b == nil {
 			m.b = msg.b
 			m.layout()
+			return m, m.name()
 		}
 	case refreshedMsg:
 		// A refresh superseded by a newer one is dropped; the newer one shows.
 		if msg.gen == m.gen {
 			m.b, m.clock = msg.b, time.Now().Format("15:04")
 			m.layout()
-			return m, tea.Tick(m.interval(), func(time.Time) tea.Msg { return tickMsg{msg.gen} })
+			return m, tea.Batch(m.name(), tea.Tick(m.interval(), func(time.Time) tea.Msg { return tickMsg{msg.gen} }))
 		}
 	case tickMsg:
 		if msg.gen == m.gen {
@@ -145,6 +163,12 @@ func (m *panel) key(k string) tea.Cmd {
 		return tea.Quit
 	case "r":
 		return m.refresh(true)
+	case "d":
+		m.all = !m.all
+		if !m.all {
+			m.listed = nil // fold every finished step again
+		}
+		m.layout()
 	case "j", "down":
 		m.scroll(1)
 	case "k", "up":
@@ -185,16 +209,34 @@ func (m *panel) View() tea.View {
 	room, total := m.room(), len(m.v.lines)
 	footer := keysHelp
 	if total > room {
-		footer = fmt.Sprintf("%d-%d/%d · j/k scroll · %s", m.top+1, m.top+room, total, footer)
+		footer = fmt.Sprintf("%d-%d/%d · j/k · %s", m.top+1, m.top+room, total, footer)
 	}
 	var b strings.Builder
-	clock := " · " + m.clock
-	b.WriteString(dim(ansi.Truncate(cmp.Or(m.title, "this pane"), m.width-ansi.StringWidth(clock), "")+clock) + "\n\n")
 	for _, l := range m.v.lines[m.top:min(m.top+room, total)] {
 		b.WriteString(l + "\n")
 	}
-	b.WriteString("\n" + dim(footer))
+	clock := " · " + m.clock
+	b.WriteString("\n" + dim(ansi.Truncate(cmp.Or(m.title, "this pane"), m.width-ansi.StringWidth(clock), "")+clock) + "\n")
+	b.WriteString(dim(ansi.Truncate(footer, m.width, "")))
 	v := tea.NewView(b.String())
 	v.AltScreen = true
 	return v
+}
+
+// name labels the panel's pane after its trail and progress, once they change.
+func (m *panel) name() tea.Cmd {
+	what := ""
+	if m.b.name != "" {
+		done, total, _ := progress(m.b.steps)
+		what = fmt.Sprintf("%s %d/%d", m.b.name, done, total)
+	}
+	if what == m.named || m.app.NamePanel == nil {
+		return nil
+	}
+	m.named = what
+	name := m.app.NamePanel
+	return func() tea.Msg {
+		name(what)
+		return nil
+	}
 }

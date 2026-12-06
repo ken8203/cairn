@@ -86,8 +86,8 @@ func TestWorkerViews(t *testing.T) {
 	})
 	f := a.Find("s1", "", "")
 	b := a.gather(f, false)
-	lines := render(b, 0).lines
-	want := "t  1/5 done\n\n" +
+	lines := render(b, 0, nil).lines
+	want := "t  ▰▰▱▱▱▱▱▱▱▱  1/5\n\n" +
 		"  1   ✓ devbox/old  gone\n" +
 		"  2 ▶ ☐ devbox/claims  blocked: which]0;pwned base branch?\n" +
 		"  3   ☐ devbox/build  working 12m\n" +
@@ -103,7 +103,7 @@ func TestWorkerViews(t *testing.T) {
 
 	a, _ = workerApp(t, map[string]worker.Status{"claims": {State: "blocked", Message: long}})
 	f = a.Find("s1", "", "")
-	line := render(a.gather(f, false), 50).lines[3]
+	line := render(a.gather(f, false), 50, nil).lines[3]
 	if w := ansi.StringWidth(line); w > 50 || !strings.HasSuffix(ansi.Strip(line), "…") {
 		t.Errorf("%d columns: %q", w, line)
 	}

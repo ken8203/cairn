@@ -197,10 +197,44 @@ func TestRenderLinksRefOnly(t *testing.T) {
 	})
 	writeTrail(t, a, "t", "# t\n\n- [ ] o/r#1\n- [ ] o/r#2\n")
 	a.Sessions.Bind("s1", "t")
-	line := render(a.gather(a.Find("s1", "", ""), false), 0).lines[3]
-	want := "└ \x1b]8;;" + stacked + "\x1b\\\x1b[34;4mr#2\x1b[24;39m\x1b]8;;\x1b\\"
+	line := render(a.gather(a.Find("s1", "", ""), false), 0, nil).lines[3]
+	want := "└ \x1b]8;;" + stacked + "\x1b\\\x1b[34;4mr#2\x1b[24;59;39m\x1b]8;;\x1b\\"
 	if !strings.Contains(line, want) {
 		t.Errorf("got %q, want it to contain %q", line, want)
+	}
+}
+
+func TestRenderChipsAndFailingCI(t *testing.T) {
+	ok, failing := "https://github.com/o/r/pull/1", "https://github.com/o/r/pull/2"
+	a := newApp(t, map[string]github.PR{
+		ok:      {Number: 1, State: "MERGED", CI: "pass"},
+		failing: {Number: 2, State: "OPEN", CI: "fail"},
+	})
+	writeTrail(t, a, "t", "# t\n\n- [ ] o/r#1\n- [ ] o/r#2\n")
+	a.Sessions.Bind("s1", "t")
+	lines := render(a.gather(a.Find("s1", "", ""), false), 0, nil).lines
+	if !strings.Contains(lines[2], "\x1b[38;2;255;255;255;48;2;130;80;223m merged \x1b[0m ") || !strings.Contains(lines[2], "\x1b[34;4mr#1") {
+		t.Errorf("merged row %q", lines[2])
+	}
+	// A failing CI curls the ref's underline red; the chip, in GitHub's colors, pads to the
+	// widest state.
+	if !strings.Contains(lines[3], "\x1b[34;4:3;58:5:1mr#2") || !strings.Contains(lines[3], "\x1b[38;2;255;255;255;48;2;31;136;61m open \x1b[0m   ") {
+		t.Errorf("failing row %q", lines[3])
+	}
+}
+
+func TestNoteLines(t *testing.T) {
+	url := "https://github.com/acme/web/pull/45"
+	got := noteLines("- 2026-11-02 waiting on "+url+" and design review", 34)
+	want := []string{
+		"  " + dim("11-02") + "  waiting on \x1b]8;;" + url + "\x1b\\\x1b[4:4mweb#45\x1b[24m\x1b]8;;\x1b\\ and",
+		"         design review",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("noteLines =\n%q\nwant\n%q", got, want)
+	}
+	if got := noteLines("- loose note", 0); !slices.Equal(got, []string{"  - loose note"}) {
+		t.Errorf("undated note = %q", got)
 	}
 }
 
@@ -210,7 +244,7 @@ func TestRenderWideTitles(t *testing.T) {
 	writeTrail(t, a, "t", "# t\n\n- [ ] o/r#1\n")
 	a.Sessions.Bind("s1", "t")
 	const width = 60
-	line := render(a.gather(a.Find("s1", "", ""), false), width).lines[2]
+	line := render(a.gather(a.Find("s1", "", ""), false), width, nil).lines[2]
 	if w := ansi.StringWidth(line); w > width || !strings.HasSuffix(line, "…") {
 		t.Errorf("%d columns: %q", w, line)
 	}
