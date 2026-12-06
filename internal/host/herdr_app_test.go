@@ -29,7 +29,6 @@ func TestHerdrNativePanel(t *testing.T) {
  'do overlay.close --id mod-cairn') rm -f open ;;
  *) exit 1 ;;
  esac`})
-	// No layout files: the shipped layout works without a personal block or node id.
 	for _, tt := range []struct{ close, open bool }{{false, true}, {false, false}, {false, true}, {true, false}, {true, false}} {
 		handled, err := HerdrPanel(home, tt.close)
 		if !handled || err != nil {
@@ -87,7 +86,6 @@ func TestHerdrCloseDock(t *testing.T) {
 	home := nativeMod(t)
 	dir := filepath.Join(home, "layouts")
 	os.MkdirAll(dir, 0o755)
-	// A colliding ID and a standalone Cairn copy are not installed docks.
 	content := `{"children":[{"id":"cairn-dock","content":{"mod":"files"}},
  {"id":"custom-cairn","content":{"mod":"cairn"}},
  {"id":"installed-1","content":{"mod":"cairn","props":{"cairnMode":"dock"}}},

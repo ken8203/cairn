@@ -17,25 +17,20 @@ import (
 
 const keysHelp = "1-9 open/tick · d done · e edit · r refresh · q close"
 
-// panel is the view of the session last run in a pane, kept on screen. A
-// refresh reads the session, its files and PRs into a board off the UI goroutine; layout
-// and View only lay it out, so resizing and scrolling stay cheap.
 type panel struct {
 	app           App
 	target, title string
-	dir           string // the folder whose trail shows when the pane's session has none
-	b             *board // nil until the first refresh
+	dir           string
+	b             *board
 	v             *view
 	clock         string
 	top           int
 	width, height int
-	all           bool // finished steps are listed, not counted
-	// listed holds the steps shown unfinished since finished ones were last folded, which
-	// stay in their rows once finished, so a row's key keeps acting on the same step.
-	listed map[string]bool
-	named  string // what the panel's pane is labelled after
-	gen    int    // the latest refresh; only it schedules the next
-	err    error
+	all           bool
+	listed        map[string]bool
+	named         string
+	gen           int
+	err           error
 }
 
 type (
@@ -48,10 +43,8 @@ type (
 	editedMsg struct{}
 )
 
-// Watch runs the panel for a pane until it is closed, falling back to the trail of the
-// folder dir.
 func (a App) Watch(pane, dir string) error {
-	m := &panel{app: a, target: pane, dir: dir, title: trail.Clean(a.Title(pane)), v: &view{}}
+	m := &panel{app: a, target: pane, dir: dir, title: trail.StripControl(a.Title(pane)), v: &view{}}
 	_, err := tea.NewProgram(m).Run()
 	fmt.Print(altScrollOff)
 	return cmp.Or(err, m.err)
@@ -66,8 +59,6 @@ const (
 
 func (m *panel) Init() tea.Cmd { return tea.Batch(tea.Raw(altScrollOn), m.cached(), m.refresh(false)) }
 
-// cached reads the board from the cache alone, so the panel shows it while its first
-// refresh waits on GitHub.
 func (m *panel) cached() tea.Cmd {
 	target, dir, a := m.target, m.dir, m.app
 	return func() tea.Msg {
@@ -81,13 +72,10 @@ func (m *panel) refresh(force bool) tea.Cmd {
 	m.gen++
 	gen, target, dir, a := m.gen, m.target, m.dir, m.app
 	return func() tea.Msg {
-		// The pane follows whichever session last ran there.
 		return refreshedMsg{gen, a.gather(a.findPane(target, dir), force)}
 	}
 }
 
-// interval is how long after a refresh the next one starts: workers move faster than
-// PRs.
 func (m *panel) interval() time.Duration {
 	if slices.ContainsFunc(m.b.steps, step.Followed) {
 		return m.app.Workers.TTL
@@ -114,7 +102,6 @@ func (m *panel) layout() {
 	m.scroll(0)
 }
 
-// A blank, the pane and clock, and the keys frame the body.
 const (
 	frameLines = 3
 	minRoom    = 3
@@ -132,14 +119,12 @@ func (m *panel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 		m.layout()
 	case cachedMsg:
-		// A refresh that answered first is newer.
 		if m.b == nil {
 			m.b = msg.b
 			m.layout()
 			return m, m.name()
 		}
 	case refreshedMsg:
-		// A refresh superseded by a newer one is dropped; the newer one shows.
 		if msg.gen == m.gen {
 			m.b, m.clock = msg.b, time.Now().Format("15:04")
 			m.layout()
@@ -166,7 +151,7 @@ func (m *panel) key(k string) tea.Cmd {
 	case "d":
 		m.all = !m.all
 		if !m.all {
-			m.listed = nil // fold every finished step again
+			m.listed = nil
 		}
 		m.layout()
 	case "j", "down":
@@ -193,8 +178,6 @@ func (m *panel) key(k string) tea.Cmd {
 			m.b.steps, m.b.notes = m.app.loadSteps(m.b.name)
 			m.app.read(m.b)
 			m.layout()
-			// A refresh in flight may have read the trail before the tick; this one
-			// supersedes it.
 			return m.refresh(false)
 		}
 		return func() tea.Msg {
@@ -223,7 +206,6 @@ func (m *panel) View() tea.View {
 	return v
 }
 
-// name labels the panel's pane after its trail and progress, once they change.
 func (m *panel) name() tea.Cmd {
 	what := ""
 	if m.b.name != "" {

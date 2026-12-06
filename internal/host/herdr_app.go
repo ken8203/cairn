@@ -9,8 +9,6 @@ import (
 	"path/filepath"
 )
 
-// HerdrPanel toggles the native mod in its saved mode. False means it is unavailable and
-// the caller may use the hc terminal fallback.
 func HerdrPanel(home string, close bool) (bool, error) {
 	if _, err := exec.LookPath("herdr-app"); err != nil {
 		return false, nil

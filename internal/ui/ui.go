@@ -1,5 +1,3 @@
-// Package ui lays out sessions' trails for the terminal: show, ls, the Claude Code
-// statusline, and the panel.
 package ui
 
 import (
@@ -21,14 +19,10 @@ import (
 	"github.com/ken8203/cairn/internal/worker"
 )
 
-// Not ✓: that marks a finished step.
 var ciMark = map[string]string{"pass": "\x1b[32m●\x1b[0m", "fail": "\x1b[31m✗\x1b[0m", "pending": "\x1b[33m◌\x1b[0m", "none": " "}
 
-// workerColor is how a worker's state is painted; others are dim. blocked is the one
-// waiting on whoever reads this.
 var workerColor = map[string]string{"blocked": "1;33", "error": "31", "exited": "31", "working": "36", "done": "32"}
 
-// stateStyle is a PR state's chip: its label in white on GitHub's color for the state.
 var stateStyle = map[string]struct{ label, color string }{
 	"OPEN":    {"open", "48;2;31;136;61"},
 	"MERGED":  {"merged", "48;2;130;80;223"},
@@ -38,7 +32,6 @@ var stateStyle = map[string]struct{ label, color string }{
 
 const grayChip = "48;2;89;99;110"
 
-// A PR row's width besides its ref, title and hint, and the widest state chip.
 const (
 	prRowChrome   = 23
 	chipWidth     = 8
@@ -46,54 +39,39 @@ const (
 	minTitleWidth = 12
 )
 
-// barWidth is how many cells a trail's progress bar takes.
 const barWidth = 10
 
-// The ✓ of collapsed finished steps lines up with the marks of the steps below it.
 const markIndent = "      "
 
 const (
-	ownerTitleWidth = 24
-	statusStepWidth = 32
-	lsNameWidth     = 24
-	lsNextWidth     = 60
-	// A worker's status in the statusline, which a blocked one's question is part of.
+	ownerTitleWidth   = 24
+	statusStepWidth   = 32
+	lsNameWidth       = 24
+	lsNextWidth       = 60
 	statusWorkerWidth = 60
 )
 
-// App is what the views read: sessions and their trails, and cached PR and worker state.
 type App struct {
-	Sessions session.Store
-	Cache    github.Cache
-	Workers  worker.Cache
-	// Title is the title of the pane a stored key names, in whichever host it belongs to.
-	Title func(pane string) string
-	// Dir is the folder of the program in a pane, where its host knows it; nil knows none.
-	Dir func(pane string) string
-	// Spawn starts a detached `cairn <args>`, which runs background refreshes.
-	Spawn func(args ...string) error
-	// NamePanel labels the panel's pane after what it shows, where its host can; nil
-	// can't.
+	Sessions  session.Store
+	Cache     github.Cache
+	Workers   worker.Cache
+	Title     func(pane string) string
+	Dir       func(pane string) string
+	Spawn     func(args ...string) error
 	NamePanel func(what string)
 }
 
-// Editor is $EDITOR, or vi, opening file.
 func Editor(file string) *exec.Cmd {
 	argv := strings.Fields(cmp.Or(os.Getenv("EDITOR"), "vi"))
 	return exec.Command(argv[0], append(argv[1:], file)...)
 }
 
-// Find is what the views show for the agent's session, else the pane's, else the folder
-// dir; see session.Store.Find.
 func (a App) Find(agent, pane, dir string) session.Found {
 	return a.Sessions.Find(agent, pane, dir, a.Head)
 }
 
-// PanelTrail is the trail the panel shows for a pane, falling back to the folder dir.
 func (a App) PanelTrail(pane, dir string) string { return a.findPane(pane, dir).Trail }
 
-// findPane is what the panel shows for a pane: the trail of the session it last ran, else
-// of the folder dir, else of the folder of the program in it.
 func (a App) findPane(pane, dir string) session.Found {
 	f := a.Find("", pane, dir)
 	if f.Trail == "" && a.Dir != nil {
@@ -106,15 +84,11 @@ func (a App) findPane(pane, dir string) session.Found {
 	return f
 }
 
-// Head is a PR's cached head branch, empty until fetched.
 func (a App) Head(url string) string {
 	p, _ := a.Cache.Read(url)
 	return p.Head
 }
 
-// Show is a trail and the PRs its session touched as terminal lines, refreshing stale PRs
-// first; width 0 leaves titles whole. Workers show as cached and are refreshed in the
-// background, so a slow host holds nothing up.
 func (a App) Show(f session.Found, width int) []string {
 	b := a.load(f)
 	a.refreshStale(b.key, nil, a.workers(b, false))
@@ -124,8 +98,6 @@ func (a App) Show(f session.Found, width int) []string {
 	return render(b, width, nil).lines
 }
 
-// Data is a trail and the PRs its session touched as `cairn show --json` prints them,
-// read from the cache alone; stale PRs and workers are refreshed in the background.
 func (a App) Data(f session.Found) Data {
 	b := a.load(f)
 	a.refreshStale(b.key, b.urls(), a.workers(b, false))
@@ -142,17 +114,17 @@ func (a App) Data(f session.Found) Data {
 		}
 		t := &TrailData{Name: b.name, Total: len(b.steps), Steps: []StepData{}, Notes: []string{}}
 		for _, n := range b.notes {
-			t.Notes = append(t.Notes, trail.Clean(strings.TrimPrefix(n, "- ")))
+			t.Notes = append(t.Notes, trail.StripControl(strings.TrimPrefix(n, "- ")))
 		}
 		for i, s := range b.steps {
 			sd := StepData{N: i + 1, Kind: s.Kind, Done: s.done()}
 			switch s.Kind {
 			case trail.TextStep:
-				sd.Text = trail.Clean(s.Value)
+				sd.Text = trail.StripControl(s.Value)
 			case trail.WorkerStep:
 				sd.Text = s.workerLine(false)
 				sd.Host, sd.Name = s.Worker.Host, s.Worker.Name
-				sd.State, sd.Message, sd.Since = s.status.State, trail.Clean(s.status.Message), s.status.Since
+				sd.State, sd.Message, sd.Since = s.status.State, trail.StripControl(s.status.Message), s.status.Since
 			case trail.PRStep:
 				sd.PRData = prData(s.Value, s.state)
 				if parent := headOf[repoOf(s.Value)+":"+s.state.Base]; s.state.Base != "" && parent != "" && parent != s.Value {
@@ -227,18 +199,15 @@ func prData(url string, p github.PR) PRData {
 	if p.State == "OPEN" && p.Draft {
 		state = "draft"
 	}
-	return PRData{Ref: trail.Ref(url), URL: url, Title: trail.Clean(p.Title), State: state, CI: p.CI}
+	return PRData{Ref: trail.Ref(url), URL: url, Title: trail.StripControl(p.Title), State: state, CI: p.CI}
 }
 
-// step is a trail step with the cached state of its PR or worker, once read.
 type step struct {
 	trail.Step
 	state  github.PR
 	status worker.Status
 }
 
-// done is a PR step once GitHub says merged or closed, any other once ticked: a worker's
-// status never ticks it.
 func (s step) done() bool {
 	if s.Kind == trail.PRStep {
 		return s.state.Finished()
@@ -246,8 +215,6 @@ func (s step) done() bool {
 	return s.Ticked
 }
 
-// workerLine is a worker step as `host/name  status`: how long a working or idle one has
-// been so, else its state with its message. paint colors the status.
 func (s step) workerLine(paint bool) string {
 	status := s.status.State
 	switch {
@@ -256,7 +223,7 @@ func (s step) workerLine(paint bool) string {
 			status += " " + age(time.Since(s.status.Since))
 		}
 	case s.status.Message != "":
-		status += ": " + trail.Clean(s.status.Message)
+		status += ": " + trail.StripControl(s.status.Message)
 	}
 	if paint {
 		status = "\x1b[" + cmp.Or(workerColor[s.status.State], "2") + "m" + status + "\x1b[0m"
@@ -264,7 +231,6 @@ func (s step) workerLine(paint bool) string {
 	return s.Worker.String() + "  " + status
 }
 
-// age is d in its largest whole unit, as 12m, 3h or 2d.
 func age(d time.Duration) string {
 	const day = 24 * time.Hour
 	d = max(d, 0) // a host's clock may run ahead
@@ -282,7 +248,6 @@ func shortRef(ref string) string {
 	return rest
 }
 
-// loadSteps reads a trail's steps, without PR or worker state yet, and its notes.
 func (a App) loadSteps(name string) ([]step, []string) {
 	ts, notes := a.Sessions.Trails.Load(name)
 	ss := make([]step, len(ts))
@@ -295,16 +260,11 @@ func (a App) loadSteps(name string) ([]step, []string) {
 func dim(s string) string  { return "\x1b[2m" + s + "\x1b[0m" }
 func bold(s string) string { return "\x1b[1m" + s + "\x1b[0m" }
 
-// view is a session's trail as terminal lines, and what each number key acts on: a PR URL to
-// open, or step:<n> to tick.
 type view struct {
 	lines   []string
 	targets []string
 }
 
-// board is what a session shows, each file read once: its trail's steps and notes and how
-// the trail was found, the PRs it touched, and once read, every PR's and worker's cached
-// state and the other sessions on the PRs.
 type board struct {
 	key, name string
 	via       string
@@ -313,7 +273,7 @@ type board struct {
 	notes     []string
 	touched   []string
 	prs       map[string]github.PR
-	owners    map[string]string // pane titles of the other sessions that touched a PR
+	owners    map[string]string
 }
 
 func (a App) load(f session.Found) *board {
@@ -324,8 +284,6 @@ func (a App) load(f session.Found) *board {
 	return b
 }
 
-// gather loads a board for the panel, refreshing stale PRs and workers first, or all of
-// them with force.
 func (a App) gather(f session.Found, force bool) *board {
 	b := a.load(f)
 	a.refresh(force, b.urls(), a.workers(b, force))
@@ -334,8 +292,6 @@ func (a App) gather(f session.Found, force bool) *board {
 	return b
 }
 
-// refresh fetches the stale PRs and workers, or all with force, at the same time, so a
-// slow host doesn't hold up GitHub.
 func (a App) refresh(force bool, urls []string, workers []trail.Worker) {
 	var wg sync.WaitGroup
 	wg.Go(func() { a.Workers.Refresh(force, workers) })
@@ -343,7 +299,6 @@ func (a App) refresh(force bool, urls []string, workers []trail.Worker) {
 	wg.Wait()
 }
 
-// urls are the PRs a session watches: those it touched and those on its trail.
 func (b *board) urls() []string {
 	urls := slices.Clone(b.touched)
 	for _, s := range b.steps {
@@ -355,8 +310,6 @@ func (b *board) urls() []string {
 	return slices.Compact(urls)
 }
 
-// workers are those of the trail's worker steps to ask about: all of them, or those still
-// followed. A ticked one is finished with, so as with a merged PR one answer is enough.
 func (a App) workers(b *board, all bool) []trail.Worker {
 	var out []trail.Worker
 	for _, s := range b.steps {
@@ -367,7 +320,6 @@ func (a App) workers(b *board, all bool) []trail.Worker {
 	return out
 }
 
-// read fills a board with the cached state of its PRs and workers.
 func (a App) read(b *board) {
 	b.prs = map[string]github.PR{}
 	for _, url := range b.urls() {
@@ -383,9 +335,6 @@ func (a App) read(b *board) {
 	}
 }
 
-// readOwners names the other sessions that touched each trail PR this one didn't by the
-// title of the pane each last ran in; a session whose pane is gone has no title and is
-// left out.
 func (a App) readOwners(b *board) {
 	var want []string
 	for _, s := range b.steps {
@@ -425,15 +374,13 @@ func (a App) readOwners(b *board) {
 	}
 }
 
-// key is the number of the target just added, which is its step's `cairn done` number
-// unless the panel folds finished steps away.
 func (v *view) key() string {
 	s := fmt.Sprintf("%2d", len(v.targets))
 	return s[len(s)-2:]
 }
 
 func (v *view) prLine(p github.PR, url string, width int, marker string, refWidth int, indent string, hints []string) {
-	title := trail.Clean(p.Title)
+	title := trail.StripControl(p.Title)
 	style := stateStyle[p.State]
 	if p.State == "OPEN" && p.Draft {
 		style.label, style.color = "draft", grayChip
@@ -449,7 +396,6 @@ func (v *view) prLine(p github.PR, url string, width int, marker string, refWidt
 	}
 	hint := strings.Join(hints, " · ")
 	ref := shortRef(trail.Ref(url))
-	// Open PRs show CI; merged or closed ones are finished steps, ticked like the rest.
 	mark := cmp.Or(ciMark[p.CI], " ")
 	if p.Finished() {
 		mark = dim("✓")
@@ -462,8 +408,6 @@ func (v *view) prLine(p github.PR, url string, width int, marker string, refWidt
 		}
 		title = ansi.Truncate(title, max(rest, minTitleWidth), "…")
 	}
-	// OSC 8 links the ref, blue and underlined so it reads as one; an underline color
-	// alone is too faint. A failing CI curls it red. Padding stays outside the link.
 	underline := "4"
 	if p.State == "OPEN" && p.CI == "fail" {
 		underline = "4:3;58:5:1"
@@ -482,8 +426,6 @@ func repoOf(url string) string {
 	return repo
 }
 
-// render lays a session's board out; width 0 leaves titles whole. The steps fold leaves
-// out, nil for none, are counted on one line instead.
 func render(b *board, width int, fold func(step) bool) *view {
 	v := &view{}
 	var untracked []string
@@ -532,9 +474,8 @@ func render(b *board, width int, fold func(step) bool) *view {
 			}
 			if s.Kind != trail.PRStep {
 				v.targets = append(v.targets, fmt.Sprintf("step:%d", i+1))
-				text := trail.Clean(s.Value)
+				text := trail.StripControl(s.Value)
 				if s.Kind == trail.WorkerStep {
-					// A ticked step is dim all over, which a color inside would end.
 					text = linkPRs(s.workerLine(!s.done()))
 				}
 				if s.done() {
@@ -543,7 +484,6 @@ func render(b *board, width int, fold func(step) bool) *view {
 					text = "☐ " + text
 				}
 				line := fmt.Sprintf(" %s %s %s", dim(v.key()), marker, text)
-				// A worker's message is as long as its program made it.
 				if s.Kind == trail.WorkerStep && width > 0 {
 					line = ansi.Truncate(line, width, "…")
 				}
@@ -602,7 +542,6 @@ func render(b *board, width int, fold func(step) bool) *view {
 	return v
 }
 
-// bar is a trail's progress as a bar of barWidth cells.
 func bar(done, total int) string {
 	n := 0
 	if total > 0 {
@@ -618,15 +557,12 @@ func bar(done, total int) string {
 	return s
 }
 
-// linkPRs shortens the PR URLs in a line to repo#n, linked and underlined dotted.
 func linkPRs(s string) string {
 	return trail.ReplaceURLs(s, func(url string) string {
 		return "\x1b]8;;" + url + "\x1b\\\x1b[4:4m" + shortRef(trail.Ref(url)) + "\x1b[24m\x1b]8;;\x1b\\"
 	})
 }
 
-// noteLines lays a note out as its month and day, then its text wrapped beside them; width
-// 0 leaves it whole.
 func noteLines(n string, width int) []string {
 	date, text := trail.SplitNote(n)
 	head := "  - "
@@ -646,7 +582,6 @@ func noteLines(n string, width int) []string {
 	return lines
 }
 
-// progress counts a trail's finished steps and finds the first unfinished one.
 func progress(ss []step) (finished, total int, next *step) {
 	for i, s := range ss {
 		if s.done() {
@@ -658,7 +593,6 @@ func progress(ss []step) (finished, total int, next *step) {
 	return finished, len(ss), next
 }
 
-// withStates reads each PR step's cached state.
 func (a App) withStates(ss []step) []step {
 	for i, s := range ss {
 		if s.Kind == trail.PRStep {
@@ -675,9 +609,6 @@ func withMark(s, ci string) string {
 	return s
 }
 
-// Statusline is the trail, its progress and next step, or without a trail the open PRs
-// its session touched. It answers from the cache and refreshes stale PRs and workers in
-// the background.
 func (a App) Statusline(f session.Found) string {
 	b := a.load(f)
 	a.refreshStale(b.key, b.urls(), a.workers(b, false))
@@ -693,7 +624,7 @@ func (a App) Statusline(f session.Found) string {
 		case next.Kind == trail.WorkerStep:
 			s += " · ▶ " + ansi.Truncate(next.workerLine(true), statusWorkerWidth, "…")
 		default:
-			s += " · ▶ " + ansi.Truncate(trail.Clean(next.Value), statusStepWidth, "")
+			s += " · ▶ " + ansi.Truncate(trail.StripControl(next.Value), statusStepWidth, "")
 		}
 		return s
 	}
@@ -712,9 +643,6 @@ func (a App) Statusline(f session.Found) string {
 	return "PR " + strings.Join(segments, " · ")
 }
 
-// Context tells an agent starting a session which trail it's on, how far along and
-// what's next, from the cache alone. A session without a trail hears of the trail of its
-// folder dir instead, and how to join it; without either it is empty.
 func (a App) Context(key, dir string) string {
 	if name := a.Sessions.Trail(key); name != "" {
 		return fmt.Sprintf("cairn: this session is on trail %s, %s. Run `cairn` to see it; `cairn skills get cairn` has the guide.", name, a.summary(name))
@@ -726,7 +654,6 @@ func (a App) Context(key, dir string) string {
 	return fmt.Sprintf("cairn: this folder's branch %s is on trail %s (%s). If you're continuing that work, run `cairn use %s`.", at.Branch, name, a.summary(name), name)
 }
 
-// summary is a trail's progress and next step, from the cache alone.
 func (a App) summary(name string) string {
 	steps, _ := a.loadSteps(name)
 	finished, total, next := progress(a.withStates(steps))
@@ -736,13 +663,11 @@ func (a App) summary(name string) string {
 	case next.Kind == trail.PRStep:
 		s += ", next " + trail.Ref(next.Value)
 	default:
-		s += ", next " + strconv.Quote(trail.Clean(next.Value))
+		s += ", next " + strconv.Quote(trail.StripControl(next.Value))
 	}
 	return s
 }
 
-// refreshStale starts a background refresh, `cairn __refresh`, when any of the PRs or
-// workers is stale, unless one for the session is running.
 func (a App) refreshStale(key string, urls []string, workers []trail.Worker) {
 	stale := slices.ContainsFunc(urls, func(u string) bool { return !a.Cache.Fresh(u) }) ||
 		slices.ContainsFunc(workers, func(w trail.Worker) bool { return !a.Workers.Fresh(w) })
@@ -758,8 +683,6 @@ func (a App) refreshStale(key string, urls []string, workers []trail.Worker) {
 	}
 }
 
-// Refresh fetches what's stale among items, each a PR URL or a worker step, as
-// refreshStale hands them to `cairn __refresh`.
 func (a App) Refresh(items []string) {
 	var urls []string
 	var workers []trail.Worker
@@ -773,8 +696,6 @@ func (a App) Refresh(items []string) {
 	a.refresh(false, urls, workers)
 }
 
-// List is every trail with its progress and next step, most recently changed first.
-// Finished ones, with steps and all of them done, are only counted unless all.
 func (a App) List(all bool) string {
 	names := a.Sessions.Trails.Names()
 	if len(names) == 0 {
@@ -812,9 +733,9 @@ func (a App) List(all bool) string {
 		switch {
 		case next == nil:
 		case next.Kind == trail.PRStep:
-			desc = "▶ " + ansi.Truncate(shortRef(trail.Ref(next.Value))+" "+trail.Clean(next.state.Title), lsNextWidth, "")
+			desc = "▶ " + ansi.Truncate(shortRef(trail.Ref(next.Value))+" "+trail.StripControl(next.state.Title), lsNextWidth, "")
 		default:
-			desc = "▶ " + ansi.Truncate(trail.Clean(next.Value), lsNextWidth, "")
+			desc = "▶ " + ansi.Truncate(trail.StripControl(next.Value), lsNextWidth, "")
 		}
 		suffix := ""
 		if n := attached[name]; n > 0 {
@@ -828,12 +749,11 @@ func (a App) List(all bool) string {
 	return b.String()
 }
 
-// paneTitles asks the hosts for every pane's title at once.
 func (a App) paneTitles(panes []string) map[string]string {
 	titles := make([]string, len(panes))
 	var wg sync.WaitGroup
 	for i, pane := range panes {
-		wg.Go(func() { titles[i] = trail.Clean(a.Title(pane)) })
+		wg.Go(func() { titles[i] = trail.StripControl(a.Title(pane)) })
 	}
 	wg.Wait()
 	out := map[string]string{}

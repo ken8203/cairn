@@ -13,7 +13,6 @@ func TestShowExplicitPane(t *testing.T) {
 	repo := folderRepo(t, app)
 	t.Chdir(repo)
 	t.Setenv("CODEX_THREAD_ID", "caller")
-	// Any accidental caller lookup would ask this unavailable CLI.
 	t.Setenv("HC_TERMINAL_ID", "t99")
 	app.Sessions.Bind("caller", "mine")
 	app.Sessions.Bind("other", "theirs")
@@ -38,8 +37,8 @@ func TestShowExplicitPane(t *testing.T) {
 		want string
 	}{
 		{[]string{"show", "--pane", "hc-t1.core", "--json"}, `"name":"theirs"`},
-		{[]string{"show", "--pane", "absent", "--json"}, `{"trail":null,"prs":[]}`},
-		{[]string{"show", "--pane", "absent", "--json", "--dir", repo}, `"via":"dir"`},
+		{[]string{"show", "--pane", "rex-absent", "--json"}, `{"trail":null,"prs":[]}`},
+		{[]string{"show", "--pane", "rex-absent", "--json", "--dir", repo}, `"via":"dir"`},
 		{[]string{"show", "--pane", "hc-t1.core"}, "theirs"},
 	} {
 		r, w, err := os.Pipe()

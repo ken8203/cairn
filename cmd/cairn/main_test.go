@@ -17,9 +17,6 @@ import (
 	"github.com/ken8203/cairn/internal/worker"
 )
 
-// testApp points cairn at temp state and cache dirs, outside any agent session or pane, with
-// a host that knows no titles or labels and a GitHub that knows only the PRs in known,
-// read at each lookup.
 func testApp(t *testing.T, known map[string]github.PR) ui.App {
 	t.Helper()
 	dir := t.TempDir()
@@ -96,8 +93,8 @@ func TestRecordArgs(t *testing.T) {
 		{[]string{"--own", "-C", "sub"}, recordOpts{own: true, dir: "sub"}},
 		{[]string{"-R", "o/r", "12"}, recordOpts{dir: ".", repo: "o/r", target: "12"}},
 		{[]string{"12", "-Ro/r"}, recordOpts{dir: ".", repo: "o/r", target: "12"}},
-		{[]string{"--session", "s1", "--own", "https://github.com/o/r/pull/5"}, recordOpts{own: true, session: "s1", dir: ".", target: "https://github.com/o/r/pull/5"}},
-		{[]string{"-C", "/abs", "--session", "s1", "--own"}, recordOpts{own: true, session: "s1", dir: "/abs"}},
+		{[]string{"--own", "https://github.com/o/r/pull/5"}, recordOpts{own: true, dir: ".", target: "https://github.com/o/r/pull/5"}},
+		{[]string{"-C", "/abs", "--own"}, recordOpts{own: true, dir: "/abs"}},
 		{nil, recordOpts{dir: "."}},
 	}
 	for _, tt := range tests {
@@ -122,14 +119,12 @@ func TestRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// A PR the session's agent opened joins its trail ahead of the first unfinished step.
 	if err := record(app, session, recordArgs([]string{"--own", u2})); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := readTrail(t, app, "t"), "# t\n\n- [ ] o/r#1\n- [ ] o/r#2\n- [ ] release\n\n## Notes\n"; got != want {
 		t.Errorf("trail:\n%s", got)
 	}
-	// Recording it again neither duplicates the session's PR nor the step.
 	if err := record(app, session, recordArgs([]string{"--own", u2})); err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +135,6 @@ func TestRecord(t *testing.T) {
 		t.Errorf("trail PRs = %q", got)
 	}
 
-	// A PR someone else authored is only remembered.
 	if err := record(app, session, recordArgs([]string{u3})); err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +142,6 @@ func TestRecord(t *testing.T) {
 		t.Errorf("trail PRs = %q", got)
 	}
 
-	// A session without a trail doesn't join the one its PR is on.
 	session = "s2"
 	if err := record(app, session, recordArgs([]string{u3})); err != nil {
 		t.Fatal(err)
@@ -160,7 +153,6 @@ func TestRecord(t *testing.T) {
 		t.Errorf("session PRs = %q", got)
 	}
 
-	// Authoring one starts a trail of its own instead, named after the branch here.
 	if err := record(app, session, recordArgs([]string{"--own", u3})); err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +166,6 @@ func TestRecord(t *testing.T) {
 		t.Errorf("other trail changed: %q", got)
 	}
 
-	// A PR GitHub doesn't know is not remembered.
 	session = "s3"
 	if err := record(app, session, recordArgs([]string{"--own", "https://github.com/o/r/pull/404"})); err != nil {
 		t.Fatal(err)
@@ -213,7 +204,6 @@ func TestAddRefusesUnknownPR(t *testing.T) {
 	}
 }
 
-// A coordinator adds a worker's PR again after each of its rounds.
 func TestAddPRAgain(t *testing.T) {
 	url := trail.URL("o/r#1")
 	app := testApp(t, map[string]github.PR{url: {Number: 1, State: "OPEN"}})
@@ -289,15 +279,14 @@ func TestCLIErrors(t *testing.T) {
 	}
 }
 
-// Without the agent's id, as a statusline may run, the pane keeps its pointer.
 func TestStatuslineKeepsPanePointer(t *testing.T) {
 	app := testApp(t, nil)
-	app.Sessions.NotePane("s2", "p1")
+	app.Sessions.NotePane("s2", "rex-p1")
 	t.Setenv("REX_BLOCK", "block:p1")
 	if err := run(app, []string{"statusline"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := readName(pointerFile(app, "p1")); got != "s2" {
+	if got := readName(pointerFile(app, "rex-p1")); got != "s2" {
 		t.Errorf("pointer = %q after a pane-keyed run", got)
 	}
 }
@@ -314,19 +303,18 @@ func TestSessionSideEffects(t *testing.T) {
 		if err := run(app, args); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := os.Stat(pointerFile(app, "p1")); err == nil {
+		if _, err := os.Stat(pointerFile(app, "rex-p1")); err == nil {
 			t.Fatalf("%q pointed the pane at the session", args)
 		}
 	}
 	if err := run(app, []string{"show"}); err != nil {
 		t.Fatal(err)
 	}
-	if readName(pointerFile(app, "p1")) != "s1" {
+	if readName(pointerFile(app, "rex-p1")) != "s1" {
 		t.Error("show did not point the pane at the session")
 	}
 }
 
-// cairnEnv runs the built cairn with a temp home, in the session and host env given.
 func cairnEnv(t *testing.T, env ...string) []string {
 	t.Helper()
 	dir := t.TempDir()
@@ -352,13 +340,11 @@ func TestShowJSON(t *testing.T) {
 	}
 }
 
-// Without the agent's id, as a sidebar may run it, the JSON follows the pane to its
-// session.
 func TestShowJSONFollowsPane(t *testing.T) {
 	app := testApp(t, nil)
 	writeTrail(t, app, "t", "# t\n\n- [ ] x\n")
 	app.Sessions.Bind("s2", "t")
-	app.Sessions.NotePane("s2", "p1")
+	app.Sessions.NotePane("s2", "rex-p1")
 	t.Setenv("REX_BLOCK", "block:p1")
 	r, w, _ := os.Pipe()
 	stdout := os.Stdout
@@ -377,14 +363,12 @@ func TestPanel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Outside a host with panes, a hint and success.
 	cmd := exec.Command(bin, "panel")
 	cmd.Env = cairnEnv(t)
 	out, err := cmd.Output()
 	if err != nil || string(out) != "cairn panel: this terminal has no API to open it; run `cairn watch` in a split\n" {
 		t.Errorf("panel = %q, %v", out, err)
 	}
-	// A host whose CLI fails: one line on stderr and exit 1.
 	cmd = exec.Command(bin, "panel")
 	cmd.Env = cairnEnv(t, "REX_BLOCK=block:b1", "REX_BIN_DIR=", "PATH="+t.TempDir())
 	var stderr strings.Builder
@@ -395,8 +379,6 @@ func TestPanel(t *testing.T) {
 	}
 }
 
-// folderRepo is a git repo on branch feat/x whose origin is o/r, with a trail t holding
-// o/r#1, cached as that branch's PR.
 func folderRepo(t *testing.T, app ui.App) string {
 	t.Helper()
 	repo := filepath.Join(t.TempDir(), "repo")
@@ -514,7 +496,6 @@ esac
 	if err := os.WriteFile(filepath.Join(dir, "herdr-app"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// The explicit key selects the native host; its mod captures app selection.
 	cmd := exec.Command(bin, "panel", "hc-t2.core")
 	cmd.Env = cairnEnv(t, "PATH="+dir, "HERDR_APP_HOME="+home, "CALL_LOG="+log)
 	if out, err := cmd.CombinedOutput(); err != nil {

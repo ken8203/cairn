@@ -81,7 +81,6 @@ func TestHerdrAppInstall(t *testing.T) {
 	if !strings.Contains(string(b), self) {
 		t.Fatalf("binary path: %s", b)
 	}
-	// Generated content from an older install is safe to upgrade.
 	if err := writeMod(dir, modFiles("/old path/cairn")); err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +92,6 @@ func TestHerdrAppInstall(t *testing.T) {
 	if c := herdrAppCheck(); c.Status != OK {
 		t.Fatal(c)
 	}
-	// User edits stop the whole update, including stale generated binary.js.
 	touch(t, dir, "main.js", "user edits")
 	before, _ := os.ReadFile(filepath.Join(dir, modOwnership))
 	out.Reset()

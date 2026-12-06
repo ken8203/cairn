@@ -78,7 +78,6 @@ func TestAdd(t *testing.T) {
 	}
 }
 
-// A file with nothing new to take keeps its time, which orders ls and folder lookup.
 func TestAddNothingNew(t *testing.T) {
 	s := Store{Dir: t.TempDir()}
 	writeTrail(t, s, "t", sample)
@@ -216,7 +215,6 @@ func TestWorkerSteps(t *testing.T) {
 			t.Errorf("ParseWorker(%q) = %+v, %v", line, got, ok)
 		}
 	}
-	// Anything else stays a text step.
 	s := Store{Dir: t.TempDir()}
 	text := []string{
 		"worker outpost", "worker outpost/", "worker /x", "worker outpost/a/b",
@@ -234,7 +232,6 @@ func TestWorkerSteps(t *testing.T) {
 			t.Errorf("%q is a %s step", st.Value, st.Kind)
 		}
 	}
-	// A worker step is done only when ticked, by hand like a text step.
 	if err := s.Tick("t", 1); err != nil {
 		t.Fatal(err)
 	}

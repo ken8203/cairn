@@ -28,8 +28,6 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// newApp points the views at temp state and cache dirs, with a Rex that knows no titles
-// and a GitHub that knows only the PRs given.
 func newApp(t *testing.T, known map[string]github.PR) App {
 	t.Helper()
 	dir := t.TempDir()
@@ -71,7 +69,6 @@ func readTrail(t *testing.T, a App, name string) string {
 	return string(b)
 }
 
-// touch records PRs the session touched without authoring them.
 func touch(t *testing.T, a App, key string, urls ...string) {
 	t.Helper()
 	for _, u := range urls {
@@ -118,9 +115,8 @@ func TestOwnersAcrossSessions(t *testing.T) {
 	touch(t, a, "s1", mine)
 	pointTo(t, a, "pa", "s2")
 	pointTo(t, a, "pb", "s3")
-	pointTo(t, a, "gone", "s4") // a pane its host no longer knows
-	pointTo(t, a, "idle", "s9") // a pane whose session touched nothing here
-	// s5 last ran in no pane.
+	pointTo(t, a, "gone", "s4")
+	pointTo(t, a, "idle", "s9")
 	b := &board{key: "s1", touched: []string{mine}, steps: []step{{Step: trail.Step{Kind: trail.PRStep, Value: url}}, {Step: trail.Step{Kind: trail.PRStep, Value: mine}}}}
 	a.readOwners(b)
 	if got := b.owners[url]; got != "Pane A, Pane B" || b.owners[mine] != "" {
@@ -130,7 +126,6 @@ func TestOwnersAcrossSessions(t *testing.T) {
 		t.Errorf("asked for %d titles", asked.Load())
 	}
 
-	// With only its own PRs on the trail, nobody is asked.
 	asked.Store(0)
 	b = &board{key: "s1", touched: []string{mine}, steps: []step{{Step: trail.Step{Kind: trail.PRStep, Value: mine}}}}
 	a.readOwners(b)
@@ -163,7 +158,6 @@ func TestListHidesFinished(t *testing.T) {
 	writeTrail(t, a, "ticked", "# ticked\n\n- [x] release\n")
 	writeTrail(t, a, "open", "# open\n\n- [x] release\n- [ ] flag\n")
 	writeTrail(t, a, "empty", "# empty\n\n## Notes\n")
-	// A PR never fetched, as one GitHub doesn't know, isn't done.
 	writeTrail(t, a, "unfetched", "# unfetched\n\n- [ ] o/r#404\n")
 
 	listed := func(out string) []string {
@@ -216,8 +210,6 @@ func TestRenderChipsAndFailingCI(t *testing.T) {
 	if !strings.Contains(lines[2], "\x1b[38;2;255;255;255;48;2;130;80;223m merged \x1b[0m ") || !strings.Contains(lines[2], "\x1b[34;4mr#1") {
 		t.Errorf("merged row %q", lines[2])
 	}
-	// A failing CI curls the ref's underline red; the chip, in GitHub's colors, pads to the
-	// widest state.
 	if !strings.Contains(lines[3], "\x1b[34;4:3;58:5:1mr#2") || !strings.Contains(lines[3], "\x1b[38;2;255;255;255;48;2;31;136;61m open \x1b[0m   ") {
 		t.Errorf("failing row %q", lines[3])
 	}
@@ -287,8 +279,6 @@ func TestData(t *testing.T) {
 		t.Errorf("refreshed fresh PRs: %q", spawned)
 	}
 
-	// Without a trail: null, and the touched PRs, refreshing the one never fetched in the
-	// background.
 	touch(t, a, "s2", unknown)
 	b, _ = json.Marshal(a.Data(a.Find("s2", "", "")))
 	if want := `{"trail":null,"prs":[{"ref":"o/s#4","url":"` + unknown + `","state":"unknown","ci":"none"}]}`; string(b) != want {
@@ -321,8 +311,6 @@ func TestShowFoundByFolder(t *testing.T) {
 	}
 }
 
-// When the panel's folder has no trail, as Rex's own folder for an init.lua action, the
-// folder of the program in the pane is asked.
 func TestFindPaneDir(t *testing.T) {
 	url := trail.URL("o/r#1")
 	a := newApp(t, map[string]github.PR{url: {Number: 1, State: "OPEN", Head: "feat/x"}})
@@ -350,7 +338,6 @@ func TestFindPaneDir(t *testing.T) {
 	if f := a.findPane("p1", elsewhere); f.Trail != "t" || f.Via != "dir" {
 		t.Errorf("from the pane's folder: %+v", f)
 	}
-	// A trail the panel's folder finds wins, without asking the pane.
 	asked = nil
 	if f := a.findPane("p1", repo); f.Trail != "t" || len(asked) != 0 {
 		t.Errorf("from the panel's folder: %+v, asked %q", f, asked)

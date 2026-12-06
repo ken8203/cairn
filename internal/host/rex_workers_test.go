@@ -9,10 +9,8 @@ import (
 	"time"
 )
 
-// at is a time within the hour the tests' reports arrive in.
 func at(minute int) time.Time { return time.Date(2026, 12, 1, 10, minute, 0, 0, time.UTC) }
 
-// fakeRex puts on PATH a rex that answers with reply, keeping what it read in stdin.
 func fakeRex(t *testing.T, reply string) (dir string, log func() []string) {
 	t.Helper()
 	dir, log = fakeCLIs(t, map[string]string{"rex": "cat > stdin\ncat reply"})
@@ -103,7 +101,6 @@ func TestRexWorkersFailing(t *testing.T) {
 	}
 }
 
-// Every report that still stands comes with the status, with its title and kind.
 func TestRexWorkerReports(t *testing.T) {
 	clearEnv(t)
 	record := func(fields, minute string) string {
@@ -125,7 +122,6 @@ func TestRexWorkerReports(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, want := range map[string][]WorkerReport{
-		// Most pressing first; of an ended block only done and error outlive its program.
 		"w": {
 			{State: "blocked", Kind: "permission", Message: "run it?", Since: at(3)},
 			{State: "error", Message: "build broke", Since: at(2)},

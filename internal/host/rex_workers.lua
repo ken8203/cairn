@@ -1,6 +1,3 @@
--- Prints, as JSON, what the sessions labelled in rex.args.names are doing: for each of
--- their terminal blocks, whether its program still runs and the status records programs
--- in it reported (OSC 7501).
 local T = "com.superlogical.terminal"
 
 local wanted = {}

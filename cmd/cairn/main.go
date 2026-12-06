@@ -57,7 +57,7 @@ session that joins it. cairn's agent hook records the PRs each session touches.
   cairn skills list          the guides for agents built into cairn
   cairn skills get <topic> [--full]   print a guide: cairn (using it), setup
   cairn hook                 handle a Claude Code or Codex hook payload on stdin
-  cairn record [--own] [--session id] [-C dir] [-R repo] [pr]   remember a PR (the hook runs this)
+  cairn record [--own] [-C dir] [-R repo] [pr]   remember a PR for this session
 `
 
 func main() {
@@ -70,24 +70,23 @@ func main() {
 	if err := run(app, os.Args[1:]); err != nil {
 		fmt.Fprintf(os.Stderr, "cairn: %v\n", err)
 		if errors.Is(err, worker.ErrTimeout) {
-			os.Exit(124) // as timeout(1) does
+			os.Exit(exitTimeout)
 		}
 		os.Exit(1)
 	}
 }
 
-// How long PR state and worker status are cached.
 const (
 	ttl       = 60 * time.Second
 	workerTTL = 15 * time.Second
+
+	exitTimeout = 124
 )
 
-// where is what doctor reports about the terminal and agent session cairn runs in.
 func where(app ui.App) setup.Env {
 	return setup.Env{Host: host.Name, Pane: session.Pane, Agent: session.Agent, Trail: app.Sessions.Trail, Hooked: app.Sessions.Hooked}
 }
 
-// newApp wires cairn's home, its state and cache, to the real GitHub and terminal hosts.
 func newApp(home string) ui.App {
 	trails := trail.Store{Dir: filepath.Join(home, "trails")}
 	return ui.App{
@@ -110,18 +109,14 @@ func run(app ui.App, args []string) error {
 	}
 	trails, sessions := app.Sessions.Trails, app.Sessions
 	agent := session.Agent()
-	// Some hosts are asked for the pane, so only commands that use it pay for that.
 	pane := sync.OnceValue(session.Pane)
 	key := func() string { return cmp.Or(agent, pane()) }
-	// enter is how a command acts as the agent's session, else the pane's: the pane points
-	// at it.
 	enter := func(agent string) error {
 		if cmp.Or(agent, pane()) == "" {
 			return errors.New("not in an agent session or a pane")
 		}
 		return sessions.NotePane(agent, pane())
 	}
-	// dir is the folder whose trail a view falls back to: --dir, else the cwd.
 	dir := func() string {
 		if i := slices.Index(args, "--dir"); i >= 0 && i+1 < len(args) {
 			return args[i+1]
@@ -129,7 +124,6 @@ func run(app ui.App, args []string) error {
 		wd, _ := os.Getwd()
 		return wd
 	}
-	// trailOr is this session's own trail, or an error naming the folder's trail to join.
 	trailOr := func() (string, error) {
 		if err := enter(agent); err != nil {
 			return "", err
@@ -149,7 +143,6 @@ func run(app ui.App, args []string) error {
 		if parseErr != nil {
 			return parseErr
 		}
-		// Outside a session, as in a plain terminal, the folder's trail still shows.
 		var found session.Found
 		if explicit {
 			found = app.Find("", target, targetDir)
@@ -316,25 +309,16 @@ func run(app ui.App, args []string) error {
 		}
 		fmt.Print(app.Statusline(app.Find(agent, pane(), dir())))
 	case "record":
-		o := recordArgs(args[1:])
-		if o.session != "" && !trail.ValidName(o.session) {
-			return fmt.Errorf("invalid session id %q", o.session)
+		if err := enter(agent); err != nil {
+			return err
 		}
-		// The hook names the session; run by hand, it's this one.
-		as := cmp.Or(o.session, agent)
-		if cmp.Or(as, pane()) == "" {
-			return nil
+		return record(app, key(), recordArgs(args[1:]))
+	case "__record":
+		if len(args) < 2 || !trail.ValidName(args[1]) {
+			return fmt.Errorf("invalid session id %q", arg(1))
 		}
-		// The hook's record runs detached, out of the pane's process tree, so it can't
-		// tell whether the pane holds the agent; SessionStart already pointed it.
-		if o.session == "" {
-			if err := enter(as); err != nil {
-				return err
-			}
-		}
-		return record(app, cmp.Or(as, pane()), o)
+		return record(app, args[1], recordArgs(args[2:]))
 	case "__refresh":
-		// A view's background refresh, holding the session's lock until done.
 		if len(args) < 2 {
 			return nil
 		}
@@ -354,7 +338,6 @@ func run(app ui.App, args []string) error {
 	return nil
 }
 
-// printJSON prints v as one line of JSON.
 func printJSON(v any) error {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -364,7 +347,6 @@ func printJSON(v any) error {
 	return nil
 }
 
-// showTarget keeps explicit reads away from the caller's session and cwd.
 func showTarget(args []string) (target, dir string, explicit bool, err error) {
 	for _, a := range args {
 		if a == "--pane" || strings.HasPrefix(a, "--pane=") {
@@ -405,7 +387,6 @@ func showTarget(args []string) (target, dir string, explicit bool, err error) {
 	return
 }
 
-// skillsCmd lists the built-in guides or prints one.
 func skillsCmd(args []string) error {
 	switch {
 	case len(args) == 1 && args[0] == "list":
@@ -434,7 +415,6 @@ func termWidth() int {
 	return 80
 }
 
-// report prints doctor's checks and fails when any check did.
 func report(cs []setup.Check, asJSON bool) error {
 	setup.Write(os.Stdout, cs, asJSON)
 	if setup.Failed(cs) {
@@ -443,7 +423,6 @@ func report(cs []setup.Check, asJSON bool) error {
 	return nil
 }
 
-// waitLimit reads wait's arguments, nothing or --for <seconds>; zero is no limit.
 func waitLimit(args []string) (time.Duration, error) {
 	if len(args) == 0 {
 		return 0, nil
@@ -456,11 +435,9 @@ func waitLimit(args []string) (time.Duration, error) {
 	return 0, errors.New("usage: cairn wait [--for <seconds>]")
 }
 
-// recordOpts are record's arguments: --own, --session id, -C dir and -R repo anywhere
-// around the PR.
 type recordOpts struct {
-	own                        bool
-	session, dir, repo, target string
+	own               bool
+	dir, repo, target string
 }
 
 func recordArgs(args []string) recordOpts {
@@ -471,15 +448,12 @@ func recordArgs(args []string) recordOpts {
 		switch {
 		case a == "--own":
 			o.own = true
-		case (a == "-C" || a == "-R" || a == "--session") && i+1 < len(args):
+		case (a == "-C" || a == "-R") && i+1 < len(args):
 			i++
-			switch a {
-			case "-C":
+			if a == "-C" {
 				o.dir = args[i]
-			case "-R":
+			} else {
 				o.repo = args[i]
-			default:
-				o.session = args[i]
 			}
 		case strings.HasPrefix(a, "-C") && len(a) > 2:
 			o.dir = a[2:]
@@ -495,7 +469,6 @@ func recordArgs(args []string) recordOpts {
 	return o
 }
 
-// record remembers a PR GitHub knows for this session; see session.Store.Record.
 func record(app ui.App, key string, o recordOpts) error {
 	url := trail.LeadingURL(o.target)
 	if url == "" {
@@ -526,9 +499,6 @@ func record(app ui.App, key string, o recordOpts) error {
 	return app.Sessions.Record(key, url, o.own, p.Head, at)
 }
 
-// runHook handles a Claude Code or Codex hook payload. It never fails the agent: errors
-// and panics are dropped, GitHub is asked from a detached `cairn record`, and only
-// SessionStart prints, for a session on a trail or in a folder that has one.
 func runHook(app ui.App, in io.Reader, out io.Writer) {
 	defer func() { recover() }()
 	p, err := hook.Parse(in)
@@ -538,11 +508,10 @@ func runHook(app ui.App, in io.Reader, out io.Writer) {
 	switch p.Event {
 	case "PostToolUse":
 		for _, args := range hook.Records(p) {
-			app.Spawn(slices.Concat([]string{"record", "--session", p.SessionID}, args)...)
+			app.Spawn(slices.Concat([]string{"__record", p.SessionID}, args)...)
 		}
 	case "SessionStart":
 		app.Sessions.NoteHooked(p.SessionID)
-		// The pane's panel switches to the new session at once.
 		app.Sessions.NotePane(p.SessionID, session.Pane())
 		if ctx := app.Context(p.SessionID, p.Cwd); ctx != "" {
 			out.Write(hook.SessionStartOutput(ctx))
@@ -550,8 +519,6 @@ func runHook(app ui.App, in io.Reader, out io.Writer) {
 	}
 }
 
-// add appends steps to the trail, refusing a PR GitHub doesn't know before writing any;
-// GitHub is asked about all of them at once.
 func add(app ui.App, name string, steps []string) error {
 	trails := app.Sessions.Trails
 	if _, err := trails.Create(name); err != nil {
@@ -559,7 +526,7 @@ func add(app ui.App, name string, steps []string) error {
 	}
 	var urls []string
 	for _, s := range steps {
-		if ref := trail.ParseRef(trail.Clean(s)); ref != "" {
+		if ref := trail.ParseRef(trail.StripControl(s)); ref != "" {
 			urls = append(urls, trail.URL(ref))
 		}
 	}
@@ -569,7 +536,6 @@ func add(app ui.App, name string, steps []string) error {
 	return trails.Add(name, false, steps...)
 }
 
-// rexWorkers asks a Rex server about its sessions labelled names.
 func rexWorkers(server string, names []string) (map[string]worker.Status, error) {
 	got, err := host.RexWorkers(server, names)
 	if err != nil {
@@ -586,8 +552,6 @@ func rexWorkers(server string, names []string) (map[string]worker.Status, error)
 	return out, nil
 }
 
-// spawn starts `cairn <args>` from next to this executable, detached with its stdio on
-// /dev/null, so the caller is never slowed or killed by it.
 func spawn(args ...string) error {
 	self, err := os.Executable()
 	if err != nil {

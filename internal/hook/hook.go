@@ -1,5 +1,3 @@
-// Package hook reads the payloads Claude Code and Codex hand their hooks, and tells its
-// caller what to record when an agent's shell command touched a PR.
 package hook
 
 import (
@@ -15,8 +13,6 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 )
 
-// Payload is what both agents send: the session, its cwd and the event, and for a
-// PostToolUse of Bash the command and what it printed.
 type Payload struct {
 	SessionID string `json:"session_id"`
 	Cwd       string `json:"cwd"`
@@ -29,14 +25,12 @@ type Payload struct {
 	ToolResponse jsontext.Value `json:"tool_response"`
 }
 
-// Parse reads a payload.
 func Parse(r io.Reader) (Payload, error) {
 	var p Payload
 	err := json.UnmarshalRead(r, &p)
 	return p, err
 }
 
-// Output is what the tool printed, stdout then stderr.
 func (p Payload) Output() string {
 	var s string
 	if json.Unmarshal(p.ToolResponse, &s) == nil {
@@ -50,8 +44,6 @@ func (p Payload) Output() string {
 	return out.Stdout + "\n" + out.Stderr
 }
 
-// SessionStartOutput is what a SessionStart hook prints to give the agent context, the
-// same for Claude Code and Codex.
 func SessionStartOutput(context string) []byte {
 	type specific struct {
 		Event   string `json:"hookEventName"`
@@ -65,9 +57,6 @@ func SessionStartOutput(context string) []byte {
 
 var urlPattern = regexp.MustCompile(`https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+`)
 
-// Records are the `cairn record` arguments for each PR a Bash command touched, once each:
-// the PR it opened (the last PR URL it printed), the branch it pushed, and the targets of
-// gh pr commands. Directories are absolute, resolved against the payload's cwd.
 func Records(p Payload) [][]string {
 	command := p.ToolInput.Command
 	if p.ToolName != "Bash" || !filepath.IsAbs(p.Cwd) || !strings.Contains(command, "gh") && !strings.Contains(command, "git") {
@@ -93,8 +82,6 @@ func (w *walker) add(args ...string) {
 	}
 }
 
-// stmts walks statements in order, carrying the dir a cd moves to; an empty dir is one
-// cairn can't know, where nothing is recorded.
 func (w *walker) stmts(ss []*syntax.Stmt, dir string) string {
 	for _, s := range ss {
 		dir = w.stmt(s, dir)
@@ -120,8 +107,6 @@ func (w *walker) stmt(s *syntax.Stmt, dir string) string {
 	case nil:
 		return dir
 	}
-	// Blocks, loops, conditionals, case and functions: a cd in one may run once, many
-	// times or never, so where anything after it runs is unknown.
 	if changesDir(s.Cmd) {
 		dir = ""
 	}
@@ -134,7 +119,6 @@ func (w *walker) stmt(s *syntax.Stmt, dir string) string {
 	return dir
 }
 
-// call records what one simple command touched and returns the dir after it.
 func (w *walker) call(c *syntax.CallExpr, dir string) string {
 	if len(c.Args) == 0 {
 		return dir
@@ -162,7 +146,6 @@ func (w *walker) call(c *syntax.CallExpr, dir string) string {
 			if len(urls) == 0 {
 				break
 			}
-			// The dir only tells record where the PR was opened from.
 			if dir != "" {
 				w.add("--own", "-C", dir, urls[len(urls)-1])
 			} else {
@@ -179,7 +162,6 @@ func (w *walker) call(c *syntax.CallExpr, dir string) string {
 	return dir
 }
 
-// changesDir reports whether a cd, pushd or popd runs anywhere in n.
 func changesDir(n syntax.Node) bool {
 	found := false
 	syntax.Walk(n, func(n syntax.Node) bool {
@@ -194,7 +176,6 @@ func changesDir(n syntax.Node) bool {
 	return found
 }
 
-// cd is the dir `cd args` moves to from dir.
 func cd(dir string, args []string) string {
 	for len(args) > 0 && slices.Contains([]string{"-P", "-L", "-e", "-@"}, args[0]) {
 		args = args[1:]
@@ -211,7 +192,6 @@ func cd(dir string, args []string) string {
 	return resolve(dir, args[0])
 }
 
-// envRepo is the GH_REPO a command sets for itself, as in GH_REPO=o/r gh pr merge 3.
 func envRepo(assigns []*syntax.Assign) string {
 	for _, a := range assigns {
 		if a.Name != nil && a.Name.Value == "GH_REPO" && a.Value != nil {
@@ -221,10 +201,8 @@ func envRepo(assigns []*syntax.Assign) string {
 	return ""
 }
 
-// unknown stands for a word that isn't plain text, such as $x or $(cmd).
 const unknown = "\x00"
 
-// literal is a word's text once quotes are removed, or unknown.
 func literal(w *syntax.Word) string {
 	var b strings.Builder
 	var parts func(ps []syntax.WordPart) bool
@@ -251,7 +229,6 @@ func literal(w *syntax.Word) string {
 	return b.String()
 }
 
-// resolve is path seen from dir, or empty when either can't be known.
 func resolve(dir, path string) string {
 	if path == "" || path == "-" || strings.Contains(path, unknown) {
 		return ""
@@ -272,7 +249,6 @@ func resolve(dir, path string) string {
 	return filepath.Join(dir, path)
 }
 
-// gitPush finds git's subcommand past the global options, and the dir its -C options lead to.
 func gitPush(dir string, args []string) (string, bool) {
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
@@ -300,8 +276,6 @@ var ghBool = []string{
 	"--request-changes", "--squash", "--undo", "--web", "--yes",
 }
 
-// ghTarget turns a gh pr command's -R repo (else the GH_REPO it sets) and PR number or URL
-// into record's arguments.
 func ghTarget(args []string, repo string) []string {
 	var target string
 	for i := 0; i < len(args); i++ {

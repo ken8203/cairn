@@ -12,21 +12,15 @@ import (
 //go:embed rex_workers.lua
 var rexWorkersLua string
 
-// WorkerStatus is what a Rex server says of a session an agent works in.
 type WorkerStatus struct {
-	// State is blocked, error, working, done or idle as its programs report it, exited
-	// once its program has ended, gone without such a session, or unknown when Rex can't
-	// look into it.
 	State   string
 	Message string
-	// Since is when the report behind State arrived, zero without one.
-	Since time.Time
+	Since   time.Time
 	// Reports are the records of the session's running programs, and the done and error
 	// ones OSC 7501 keeps past a program's end, the most pressing first.
 	Reports []WorkerReport
 }
 
-// WorkerReport is a status a program reported on its terminal with OSC 7501.
 type WorkerReport struct {
 	State   string    `json:"state"`
 	Message string    `json:"msg"`
@@ -42,12 +36,9 @@ type rexSession struct {
 	} `json:"blocks"`
 }
 
-// rexRank orders states by how much they call for a look. idle ranks lowest, as does a
-// state not listed, which Rex says to read as idle.
+// idle ranks lowest, as does a state not listed, which Rex says to read as idle.
 var rexRank = map[string]int{"blocked": 4, "error": 3, "working": 2, "done": 1}
 
-// RexWorkers asks a Rex server, named by host label or address, about the sessions
-// labelled names, all in one call. It answers for every name.
 func RexWorkers(server string, names []string) (map[string]WorkerStatus, error) {
 	args, err := json.Marshal(map[string][]string{"names": names})
 	if err != nil {
@@ -74,9 +65,6 @@ func RexWorkers(server string, names []string) (map[string]WorkerStatus, error) 
 	return got, nil
 }
 
-// pressing orders reports by how much they call for a look: by state, then one with a
-// message over one without, then the newest. A message says more than the bare state an
-// agent reports as its turn ends, however much later.
 func pressing(a, b WorkerReport) int {
 	return cmp.Or(
 		cmp.Compare(rexRank[a.State], rexRank[b.State]),
@@ -85,8 +73,6 @@ func pressing(a, b WorkerReport) int {
 	)
 }
 
-// status is the most pressing report from the session's running programs, with all the
-// reports that still stand.
 func (s rexSession) status() WorkerStatus {
 	if len(s.Blocks) == 0 {
 		return WorkerStatus{State: "unknown"}

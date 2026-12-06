@@ -48,7 +48,6 @@ func lines(m *panel) []string { return strings.Split(m.View().Content, "\n") }
 func TestPanelLayout(t *testing.T) {
 	m := newPanel(t, 3, 20)
 	got := lines(m)
-	// The trail's heading, a blank and three steps, then a blank, the pane and the keys.
 	if len(got) != 5+3 {
 		t.Fatalf("got %d lines:\n%s", len(got), strings.Join(got, "\n"))
 	}
@@ -65,7 +64,7 @@ func TestPanelLayout(t *testing.T) {
 }
 
 func TestPanelScroll(t *testing.T) {
-	m := newPanel(t, 12, 10) // 14 lines in a room of 7
+	m := newPanel(t, 12, 10)
 	if got := lines(m); len(got) != 10 || !strings.Contains(got[9], "1-7/14 · j/k · ") {
 		t.Fatalf("frame:\n%s", strings.Join(got, "\n"))
 	}
@@ -91,7 +90,6 @@ func TestPanelScroll(t *testing.T) {
 		t.Errorf("top = %d after scrolling up three", m.top)
 	}
 
-	// Growing the window redraws and pulls the frame back into range.
 	m.Update(tea.WindowSizeMsg{Width: 60, Height: 40})
 	if m.top != 0 || strings.Contains(lines(m)[len(lines(m))-1], "j/k") {
 		t.Errorf("after resize top = %d, footer %q", m.top, lines(m)[len(lines(m))-1])
@@ -116,7 +114,6 @@ func TestPanelKeys(t *testing.T) {
 	if !strings.Contains(readTrail(t, m.app, "t"), "- [x] step 2\n") {
 		t.Errorf("step 2 not ticked:\n%s", readTrail(t, m.app, "t"))
 	}
-	// A step ticked here keeps its row, so its key unticks it; d twice folds it.
 	if c := m.View().Content; !strings.Contains(c, dim("✓ step 2")) || strings.Contains(c, "done  d show") {
 		t.Errorf("ticked step moved:\n%s", c)
 	}
@@ -140,8 +137,6 @@ func TestPanelKeys(t *testing.T) {
 	}
 }
 
-// A refresh running when a step is ticked read the trail before the tick, so it must not
-// put the old board back, where the same key would untick the step.
 func TestPanelTickDuringRefresh(t *testing.T) {
 	m := newPanel(t, 2, 20)
 	running := m.refresh(false)()
@@ -155,8 +150,6 @@ func TestPanelTickDuringRefresh(t *testing.T) {
 	}
 }
 
-// A step that finishes while shown keeps its row, so the rows below don't shift under the
-// keys; a panel opened later folds it.
 func TestPanelFoldsOnlyStepsFinishedBefore(t *testing.T) {
 	m := newPanel(t, 3, 20)
 	writeTrail(t, m.app, "t", "# t\n\n- [x] step 1\n- [ ] step 2\n- [ ] step 3\n")
@@ -185,7 +178,7 @@ func TestPanelRefreshSchedule(t *testing.T) {
 
 	first := m.refresh(false)
 	gen := m.gen
-	stale := m.refresh(true) // r pressed while the first refresh runs
+	stale := m.refresh(true)
 	if _, cmd := m.Update(first()); cmd != nil {
 		t.Error("a superseded refresh scheduled the next one")
 	}
@@ -224,7 +217,7 @@ func TestPanelShowsCacheFirst(t *testing.T) {
 		t.Fatalf("asked GitHub %d times; view:\n%s", asked, m.View().Content)
 	}
 	m.Update(m.refresh(true)())
-	m.Update(cached) // a cache read that lost the race
+	m.Update(cached)
 	if !strings.Contains(m.View().Content, "fetched title") {
 		t.Errorf("the cache replaced the refresh:\n%s", m.View().Content)
 	}
@@ -252,7 +245,7 @@ func TestPanelFollowsPaneSession(t *testing.T) {
 	a := newApp(t, nil)
 	writeTrail(t, a, "a", "# a\n\n- [ ] alpha\n")
 	writeTrail(t, a, "b", "# b\n\n- [ ] beta\n")
-	a.Sessions.Bind("p1", "a") // the pane as its own session
+	a.Sessions.Bind("p1", "a")
 	a.Sessions.Bind("s2", "b")
 
 	m := &panel{app: a, target: "p1", v: &view{}}

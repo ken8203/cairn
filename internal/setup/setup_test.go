@@ -10,14 +10,12 @@ import (
 
 func lines(s string) []string { return strings.Split(strings.TrimRight(s, "\n"), "\n") }
 
-// runSetup runs setup and returns what it printed and the checks it ended with.
 func runSetup(dryRun bool) ([]string, []Check) {
 	var b strings.Builder
 	cs := Run(&b, dryRun, nowhere)
 	return lines(b.String()), cs
 }
 
-// logged are the CLI runs the fakes logged since the last call, then clears the log.
 func logged(t *testing.T, dir string) []string {
 	t.Helper()
 	file := filepath.Join(dir, "log")
@@ -41,7 +39,6 @@ func statuses(cs []Check) map[string]string {
 	return m
 }
 
-// Listing each CLI's state once, whatever setup then runs.
 var probes = []string{
 	"claude plugin list --json",
 	"claude plugin marketplace list --json",

@@ -7,19 +7,12 @@ import (
 	"strings"
 )
 
-// A setup step's status, besides OK.
 const (
 	Done   = "done"
 	Skip   = "skip"
 	Manual = "manual"
 )
 
-// Run installs cairn's plugin where it's missing, printing one
-// `ok|done|skip|manual <step>: <detail>` line per step; a manual line names what a person
-// has to do. With dryRun it changes nothing and says what it would run. It leaves user
-// settings and layouts alone: agents use their plugin CLIs, while Herdr.app receives owned
-// mod assets. It returns doctor's checks as they stand after it, each CLI having been
-// asked once.
 func Run(w io.Writer, dryRun bool, env Env) []Check {
 	s := steps{w: w, dryRun: dryRun}
 	p := probeAll(true)
@@ -89,7 +82,6 @@ func (s steps) restart(a agent) {
 	s.line(Manual, a.name+"-restart", "restart running "+a.title+" sessions to load cairn's hooks")
 }
 
-// run runs a step's command, or in a dry run says it would, and reports whether it ran.
 func (s steps) run(step string, argv []string) bool {
 	cmd := "`" + strings.Join(argv, " ") + "`"
 	if s.dryRun {

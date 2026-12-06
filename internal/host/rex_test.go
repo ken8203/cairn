@@ -55,22 +55,20 @@ func TestRexPanel(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantLog(t, log(), "rex do - -b block:b1")
-	want := rexPanelLua + `return toggle(rex.json.decode([==[{"block":"block:b1","command":["/opt/my bin/cairn","watch","b1"],"close":true,"name":"cairn","label":"cairn","prefix":"cairn · "}]==]))` + "\n"
+	want := rexPanelLua + `return toggle(rex.json.decode([==[{"block":"block:b1","command":["/opt/my bin/cairn","watch","rex-b1"],"close":true,"name":"cairn","label":"cairn","prefix":"cairn · "}]==]))` + "\n"
 	if b, _ := os.ReadFile(filepath.Join(dir, "stdin")); string(b) != want {
 		t.Errorf("rex read %q", b)
 	}
 
-	// The panel falls back to the caller's folder, and is told apart by its trail.
 	dir, _ = fakeCLIs(t, map[string]string{"rex": "cat > stdin"})
 	if err := Panel(cairn, "", "/w/my repo", "checkout-v2", false); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(filepath.Join(dir, "stdin")); !strings.Contains(string(b), `"command":["/opt/my bin/cairn","watch","b1","--dir","/w/my repo"],"close":false,"name":"cairn · checkout-v2"`) {
+	if b, _ := os.ReadFile(filepath.Join(dir, "stdin")); !strings.Contains(string(b), `"command":["/opt/my bin/cairn","watch","rex-b1","--dir","/w/my repo"],"close":false,"name":"cairn · checkout-v2"`) {
 		t.Errorf("rex read %q", b)
 	}
 }
 
-// The panel names its own block after its trail, but not a block the user labelled.
 func TestRexNamePanel(t *testing.T) {
 	for label, want := range map[string][]string{
 		"cairn":                   {"rex block inspect block:b1 --json", "rex block rename block:b1 cairn · checkout-v2 3/8"},
@@ -85,7 +83,7 @@ func TestRexNamePanel(t *testing.T) {
 		t.Run(label, func(t *testing.T) { wantLog(t, log(), want...) })
 	}
 	clearEnv(t)
-	NamePanel("checkout-v2 3/8") // outside every host, it does nothing
+	NamePanel("checkout-v2 3/8")
 }
 
 func TestRexPanelLua(t *testing.T) {
@@ -98,7 +96,7 @@ func TestRexPanelLua(t *testing.T) {
 	if !strings.HasPrefix(got, rexPanelLua) || !strings.Contains(got, `"block":"block:b1"`) {
 		t.Errorf("RexPanelLua = %q", got)
 	}
-	if got2, _ := RexPanelLua(cairn, "b1", "", "", false); got2 != got {
+	if got2, _ := RexPanelLua(cairn, "rex-b1", "", "", false); got2 != got {
 		t.Errorf("RexPanelLua for the named block = %q, want %q", got2, got)
 	}
 	if _, err := RexPanelLua(cairn, "hc-t3."+hcScope, "", "", false); err == nil {
@@ -117,7 +115,7 @@ func TestRexDir(t *testing.T) {
 *block:b1*) echo '{"child":{"pid":1},"foreground":{"pid":9,"cwd":"/w/api"}}' ;;
 *) echo 'Error: block target not found' >&2; exit 1 ;;
 esac`})
-	for block, want := range map[string]string{"b1": "/w/api", "gone": ""} {
+	for block, want := range map[string]string{"rex-b1": "/w/api", "rex-gone": ""} {
 		if got := Dir(block); got != want {
 			t.Errorf("Dir(%q) = %q, want %q", block, got, want)
 		}
@@ -130,8 +128,6 @@ esac`})
 	}
 }
 
-// A block holds cairn when its foreground program is cairn or an ancestor of it. A Codex
-// app-server started from another tab's shell, or from a block that is gone, is not.
 func TestRexHolds(t *testing.T) {
 	clearEnv(t)
 	t.Setenv("REX_SESSION", "session:s1")
@@ -140,7 +136,7 @@ func TestRexHolds(t *testing.T) {
 *block:other*) echo '{"child":{"pid":1},"ancestors":[{"pid":'$PPID'}],"foreground":{"pid":9}}' ;;
 *) echo 'Error: block target not found' >&2; exit 1 ;;
 esac`})
-	for block, want := range map[string]bool{"mine": true, "other": false, "gone": false} {
+	for block, want := range map[string]bool{"rex-mine": true, "rex-other": false, "rex-gone": false} {
 		if got := Holds(block); got != want {
 			t.Errorf("Holds(%q) = %v, want %v", block, got, want)
 		}
@@ -148,7 +144,6 @@ esac`})
 	if !slices.Contains(log(), "rex block call -s session:s1 -b block:mine process {}") {
 		t.Errorf("ran %q", log())
 	}
-	// Hosts that can't tell trust their env.
 	if !Holds("hc-t3." + hcScope) {
 		t.Error("Herdr.app terminal not trusted")
 	}
