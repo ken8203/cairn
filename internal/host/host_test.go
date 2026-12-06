@@ -1,7 +1,6 @@
 package host
 
 import (
-	"cmp"
 	"errors"
 	"os"
 	"path/filepath"
@@ -27,7 +26,7 @@ func TestPane(t *testing.T) {
 		want string
 	}{
 		{nil, ""},
-		{map[string]string{"REX_BLOCK": "block:b1"}, "b1"},
+		{map[string]string{"REX_BLOCK": "block:b1"}, "rex-b1"},
 		{map[string]string{"HC_TERMINAL_ID": "t3"}, "hc-t3.17396136072524-68dbd673"},
 		{map[string]string{"REX_BLOCK": "block:b1", "HC_TERMINAL_ID": "t3"}, "hc-t3.17396136072524-68dbd673"},
 	}
@@ -42,8 +41,9 @@ func TestPane(t *testing.T) {
 		}
 	}
 	for arg, want := range map[string]string{
-		"block:b1":                      "b1",
-		"b1":                            "b1",
+		"block:b1":                      "rex-b1",
+		"rex-b1":                        "rex-b1",
+		"b1":                            "",
 		"hc-t3.17396136072524-68dbd673": "hc-t3.17396136072524-68dbd673",
 	} {
 		if got := Key(arg); got != want {
@@ -70,16 +70,17 @@ func TestTitleDispatch(t *testing.T) {
 	var asked []string
 	hs := slices.Clone(hosts)
 	for i := range hs {
-		name := cmp.Or(hs[i].prefix, "rex")
+		name := hs[i].prefix
 		hs[i].title = func(body string) string {
 			asked = append(asked, name+" "+body)
 			return name
 		}
 	}
 	tests := []struct{ key, want, asked string }{
-		{"b1", "rex", "rex b1"},
+		{"rex-b1", "rex", "rex b1"},
+		{"b1", "", ""},
 		{"hc-t3.17396136072524-68dbd673", "hc", "hc t3.17396136072524-68dbd673"},
-		{"hcish", "rex", "rex hcish"},
+		{"hcish", "", ""},
 	}
 	for _, tt := range tests {
 		asked = nil
@@ -142,7 +143,7 @@ func TestPanelError(t *testing.T) {
 func TestPanelForKey(t *testing.T) {
 	clearEnv(t)
 	tests := []struct{ key, want string }{
-		{"b1", "rex do - -b block:b1"},
+		{"rex-b1", "rex do - -b block:b1"},
 		{"hc-t3." + hcScope, "hc get cairn-t3 --json"},
 	}
 	for _, tt := range tests {

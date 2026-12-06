@@ -176,7 +176,7 @@ case "$*" in *block:p1*) echo "{\"foreground\":{\"pid\":$PPID}}" ;; *) echo '{"f
 		if out := runHookBin(t, dir, append(env, "REX_BLOCK=block:"+pane), start); out != want {
 			t.Errorf("got  %s\nwant %s", out, want)
 		}
-		if got := readName(filepath.Join(state, "panes", pane)); got != points {
+		if got := readName(filepath.Join(state, "panes", "rex-"+pane)); got != points {
 			t.Errorf("pane %s points at %q, want %q", pane, got, points)
 		}
 	}

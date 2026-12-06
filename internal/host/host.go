@@ -50,8 +50,8 @@ func Pane() string {
 		return ""
 	}
 	body := h.key(id)
-	if body == "" || h.prefix == "" {
-		return body
+	if body == "" {
+		return ""
 	}
 	return h.prefix + "-" + body
 }
@@ -103,46 +103,53 @@ func named(name string) string {
 }
 
 func Key(s string) string {
-	s = strings.TrimPrefix(s, "block:")
-	if s == "" || s == "." || s == ".." || Sanitize(s) != s {
+	if block, ok := strings.CutPrefix(s, "block:"); ok {
+		s = rex.prefix + "-" + block
+	}
+	h, body, ok := lookup(hosts, s)
+	if !ok || body == "" || body == "." || body == ".." || Sanitize(s) != s {
 		return ""
 	}
-	if body, ok := strings.CutPrefix(s, "hc-"); ok {
-		addr, suffix, full := strings.Cut(body, ".")
-		if !hcAddress.MatchString(addr) || (full && (suffix == "" || suffix == "." || suffix == "..")) {
-			return ""
-		}
-		if !full {
-			out, err := cli("", "hc", "get", addr, "--json")
-			var terminal struct {
-				Address string `json:"address"`
-			}
-			if err != nil || json.Unmarshal(out, &terminal) != nil || terminal.Address != addr {
-				return ""
-			}
-			if key := hcKey(addr); key != "" {
-				return "hc-" + key
-			}
-			return ""
-		}
+	if h.prefix != hc.prefix {
+		return s
 	}
-	return s
+	addr, suffix, full := strings.Cut(body, ".")
+	if !hcAddress.MatchString(addr) || (full && (suffix == "" || suffix == "." || suffix == "..")) {
+		return ""
+	}
+	if full {
+		return s
+	}
+	out, err := cli("", "hc", "get", addr, "--json")
+	var terminal struct {
+		Address string `json:"address"`
+	}
+	if err != nil || json.Unmarshal(out, &terminal) != nil || terminal.Address != addr {
+		return ""
+	}
+	if key := hcKey(addr); key != "" {
+		return hc.prefix + "-" + key
+	}
+	return ""
 }
 
 func Title(key string) string { return title(hosts, key) }
 
 func title(hs []host, key string) string {
-	h, body := lookup(hs, key)
+	h, body, ok := lookup(hs, key)
+	if !ok {
+		return ""
+	}
 	return h.title(body)
 }
 
 func Holds(key string) bool {
-	h, body := lookup(hosts, key)
+	h, body, _ := lookup(hosts, key)
 	return h.holds == nil || h.holds(body)
 }
 
 func Dir(key string) string {
-	h, body := lookup(hosts, key)
+	h, body, _ := lookup(hosts, key)
 	if h.dir == nil {
 		return ""
 	}
@@ -168,13 +175,13 @@ func lineage() []int {
 	return pids
 }
 
-func lookup(hs []host, key string) (host, string) {
+func lookup(hs []host, key string) (host, string, bool) {
 	for _, h := range hs {
 		if body, ok := strings.CutPrefix(key, h.prefix+"-"); ok {
-			return h, body
+			return h, body, true
 		}
 	}
-	return hs[len(hs)-1], key
+	return host{}, "", false
 }
 
 func decode(out any, name string, args ...string) {
@@ -200,7 +207,10 @@ func Panel(cairn, key, dir, trail string, close bool) error {
 			return fmt.Errorf("%s can't name this pane", Name())
 		}
 	}
-	h, body := lookup(hosts, key)
+	h, body, _ := lookup(hosts, key)
+	if h.panel == nil {
+		return ErrNoPanel
+	}
 	return h.panel(body, watch{cairn, key, dir, trail}, close)
 }
 

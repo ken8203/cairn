@@ -37,8 +37,8 @@ func TestShowExplicitPane(t *testing.T) {
 		want string
 	}{
 		{[]string{"show", "--pane", "hc-t1.core", "--json"}, `"name":"theirs"`},
-		{[]string{"show", "--pane", "absent", "--json"}, `{"trail":null,"prs":[]}`},
-		{[]string{"show", "--pane", "absent", "--json", "--dir", repo}, `"via":"dir"`},
+		{[]string{"show", "--pane", "rex-absent", "--json"}, `{"trail":null,"prs":[]}`},
+		{[]string{"show", "--pane", "rex-absent", "--json", "--dir", repo}, `"via":"dir"`},
 		{[]string{"show", "--pane", "hc-t1.core"}, "theirs"},
 	} {
 		r, w, err := os.Pipe()

@@ -281,12 +281,12 @@ func TestCLIErrors(t *testing.T) {
 
 func TestStatuslineKeepsPanePointer(t *testing.T) {
 	app := testApp(t, nil)
-	app.Sessions.NotePane("s2", "p1")
+	app.Sessions.NotePane("s2", "rex-p1")
 	t.Setenv("REX_BLOCK", "block:p1")
 	if err := run(app, []string{"statusline"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := readName(pointerFile(app, "p1")); got != "s2" {
+	if got := readName(pointerFile(app, "rex-p1")); got != "s2" {
 		t.Errorf("pointer = %q after a pane-keyed run", got)
 	}
 }
@@ -303,14 +303,14 @@ func TestSessionSideEffects(t *testing.T) {
 		if err := run(app, args); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := os.Stat(pointerFile(app, "p1")); err == nil {
+		if _, err := os.Stat(pointerFile(app, "rex-p1")); err == nil {
 			t.Fatalf("%q pointed the pane at the session", args)
 		}
 	}
 	if err := run(app, []string{"show"}); err != nil {
 		t.Fatal(err)
 	}
-	if readName(pointerFile(app, "p1")) != "s1" {
+	if readName(pointerFile(app, "rex-p1")) != "s1" {
 		t.Error("show did not point the pane at the session")
 	}
 }
@@ -344,7 +344,7 @@ func TestShowJSONFollowsPane(t *testing.T) {
 	app := testApp(t, nil)
 	writeTrail(t, app, "t", "# t\n\n- [ ] x\n")
 	app.Sessions.Bind("s2", "t")
-	app.Sessions.NotePane("s2", "p1")
+	app.Sessions.NotePane("s2", "rex-p1")
 	t.Setenv("REX_BLOCK", "block:p1")
 	r, w, _ := os.Pipe()
 	stdout := os.Stdout

@@ -34,13 +34,13 @@ func TestAgentAndPane(t *testing.T) {
 		codex, claude, block, agent, pane string
 	}{
 		{"", "", "", "", ""},
-		{"", "", "block:b1", "", "b1"},
+		{"", "", "block:b1", "", "rex-b1"},
 		{"", "c1", "", "c1", ""},
-		{"", "c1", "block:b1", "c1", "b1"},
+		{"", "c1", "block:b1", "c1", "rex-b1"},
 		{"x1", "", "", "x1", ""},
-		{"x1", "", "block:b1", "x1", "b1"},
+		{"x1", "", "block:b1", "x1", "rex-b1"},
 		{"x1", "c1", "", "x1", ""},
-		{"x1", "c1", "block:b1", "x1", "b1"},
+		{"x1", "c1", "block:b1", "x1", "rex-b1"},
 		{"../x", "c1", "block:../b", "c1", ""},
 	}
 	for _, k := range []string{"HC_TERMINAL_ID"} {

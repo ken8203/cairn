@@ -58,8 +58,7 @@ trail or session file takes a lock and replaces the file atomically (`trail.Lock
 `rex.lua`, embedded) and `hc.go` (Herdr.app, with `herdr_app.go` for its native mod);
 `host.go` dispatches. `rex_workers.go` (with `rex_workers.lua`) asks any Rex server about
 worker sessions, whichever terminal cairn runs in. The `hosts` slice is in detection order, and a stored pane key
-finds its host by prefix. Rex's keys have no prefix, so Rex stays last as the
-fallback. Every host CLI call, a panel's or a lookup's (pane keys, labels, titles), goes
+finds its host by its prefix (`hc-`, `rex-`). Every host CLI call, a panel's or a lookup's (pane keys, labels, titles), goes
 through `cli`, with its 10-second timeout: the hook and the statusline must not hang on
 a host that stopped answering.
 

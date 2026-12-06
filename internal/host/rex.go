@@ -13,9 +13,10 @@ import (
 
 var rex = host{
 	name:   "Rex",
+	prefix: "rex",
 	env:    "REX_BLOCK",
-	key:    Key,
-	tab:    func() string { return rexWindow(Key(os.Getenv("REX_BLOCK"))) },
+	key:    rexKey,
+	tab:    func() string { return rexWindow(rexKey(os.Getenv("REX_BLOCK"))) },
 	label:  func() string { return rexLabel(os.Getenv("REX_SESSION")) },
 	title:  rexTitle,
 	holds:  rexHolds,
@@ -33,6 +34,14 @@ func rexBin() string {
 		return filepath.Join(dir, "rex")
 	}
 	return "rex"
+}
+
+func rexKey(id string) string {
+	block := strings.TrimPrefix(id, "block:")
+	if block == "." || block == ".." || Sanitize(block) != block {
+		return ""
+	}
+	return block
 }
 
 func rexTitle(block string) string {
@@ -103,10 +112,11 @@ func RexPanelLua(cairn, key, dir, trail string, close bool) (string, error) {
 	if key == "" {
 		key = Pane()
 	}
-	if h, _ := lookup(hosts, key); h.name != rex.name || key == "" {
+	h, block, _ := lookup(hosts, key)
+	if h.name != rex.name || block == "" {
 		return "", fmt.Errorf("--lua needs a Rex block, not %q", key)
 	}
-	return rexScript(key, watch{cairn, key, dir, trail}, close)
+	return rexScript(block, watch{cairn, key, dir, trail}, close)
 }
 
 func rexRename(block, label string) {

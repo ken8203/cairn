@@ -177,7 +177,7 @@ cairn knows the panes of these terminals, checked in this order:
 | Host | Pane key | Tab | Label |
 | --- | --- | --- | --- |
 | Herdr.app | `hc-<address>.<core-id>` from `$HC_TERMINAL_ID` and `hc server status --json`'s `core.id`, titles and labels from the `hc` CLI | the app tab in the same `where` label, unless still its number | the app space in `hc get`'s `where` label |
-| Rex | `$REX_BLOCK` without its `block:` prefix | the label of the window holding the block, unless still Rex's `Window <last 8 of its id>` | the Rex session's label |
+| Rex | `rex-<block id>` from `$REX_BLOCK` | the label of the window holding the block, unless still Rex's `Window <last 8 of its id>` | the Rex session's label |
 
 Titles come from each host's CLI and are blank when it can't answer.
 
