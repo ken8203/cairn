@@ -70,7 +70,7 @@ func main() {
 	if err := run(app, os.Args[1:]); err != nil {
 		fmt.Fprintf(os.Stderr, "cairn: %v\n", err)
 		if errors.Is(err, worker.ErrTimeout) {
-			os.Exit(124)
+			os.Exit(exitTimeout)
 		}
 		os.Exit(1)
 	}
@@ -79,6 +79,8 @@ func main() {
 const (
 	ttl       = 60 * time.Second
 	workerTTL = 15 * time.Second
+
+	exitTimeout = 124
 )
 
 func where(app ui.App) setup.Env {
@@ -532,7 +534,7 @@ func add(app ui.App, name string, steps []string) error {
 	}
 	var urls []string
 	for _, s := range steps {
-		if ref := trail.ParseRef(trail.Clean(s)); ref != "" {
+		if ref := trail.ParseRef(trail.StripControl(s)); ref != "" {
 			urls = append(urls, trail.URL(ref))
 		}
 	}

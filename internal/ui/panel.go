@@ -44,7 +44,7 @@ type (
 )
 
 func (a App) Watch(pane, dir string) error {
-	m := &panel{app: a, target: pane, dir: dir, title: trail.Clean(a.Title(pane)), v: &view{}}
+	m := &panel{app: a, target: pane, dir: dir, title: trail.StripControl(a.Title(pane)), v: &view{}}
 	_, err := tea.NewProgram(m).Run()
 	fmt.Print(altScrollOff)
 	return cmp.Or(err, m.err)

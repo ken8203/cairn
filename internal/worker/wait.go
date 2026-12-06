@@ -36,7 +36,7 @@ func outcomes(w trail.Worker, s Status, now time.Time) []Outcome {
 	add := func(status string, r Report) {
 		out = append(out, Outcome{
 			Worker: w.String(), Host: w.Host, Name: w.Name, Status: status,
-			Message: trail.Clean(r.Message), Kind: trail.Clean(r.Kind), Since: r.Since,
+			Message: trail.StripControl(r.Message), Kind: trail.StripControl(r.Kind), Since: r.Since,
 		})
 	}
 	for _, r := range s.Reports {

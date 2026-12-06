@@ -114,17 +114,17 @@ func (a App) Data(f session.Found) Data {
 		}
 		t := &TrailData{Name: b.name, Total: len(b.steps), Steps: []StepData{}, Notes: []string{}}
 		for _, n := range b.notes {
-			t.Notes = append(t.Notes, trail.Clean(strings.TrimPrefix(n, "- ")))
+			t.Notes = append(t.Notes, trail.StripControl(strings.TrimPrefix(n, "- ")))
 		}
 		for i, s := range b.steps {
 			sd := StepData{N: i + 1, Kind: s.Kind, Done: s.done()}
 			switch s.Kind {
 			case trail.TextStep:
-				sd.Text = trail.Clean(s.Value)
+				sd.Text = trail.StripControl(s.Value)
 			case trail.WorkerStep:
 				sd.Text = s.workerLine(false)
 				sd.Host, sd.Name = s.Worker.Host, s.Worker.Name
-				sd.State, sd.Message, sd.Since = s.status.State, trail.Clean(s.status.Message), s.status.Since
+				sd.State, sd.Message, sd.Since = s.status.State, trail.StripControl(s.status.Message), s.status.Since
 			case trail.PRStep:
 				sd.PRData = prData(s.Value, s.state)
 				if parent := headOf[repoOf(s.Value)+":"+s.state.Base]; s.state.Base != "" && parent != "" && parent != s.Value {
@@ -199,7 +199,7 @@ func prData(url string, p github.PR) PRData {
 	if p.State == "OPEN" && p.Draft {
 		state = "draft"
 	}
-	return PRData{Ref: trail.Ref(url), URL: url, Title: trail.Clean(p.Title), State: state, CI: p.CI}
+	return PRData{Ref: trail.Ref(url), URL: url, Title: trail.StripControl(p.Title), State: state, CI: p.CI}
 }
 
 type step struct {
@@ -223,7 +223,7 @@ func (s step) workerLine(paint bool) string {
 			status += " " + age(time.Since(s.status.Since))
 		}
 	case s.status.Message != "":
-		status += ": " + trail.Clean(s.status.Message)
+		status += ": " + trail.StripControl(s.status.Message)
 	}
 	if paint {
 		status = "\x1b[" + cmp.Or(workerColor[s.status.State], "2") + "m" + status + "\x1b[0m"
@@ -380,7 +380,7 @@ func (v *view) key() string {
 }
 
 func (v *view) prLine(p github.PR, url string, width int, marker string, refWidth int, indent string, hints []string) {
-	title := trail.Clean(p.Title)
+	title := trail.StripControl(p.Title)
 	style := stateStyle[p.State]
 	if p.State == "OPEN" && p.Draft {
 		style.label, style.color = "draft", grayChip
@@ -474,7 +474,7 @@ func render(b *board, width int, fold func(step) bool) *view {
 			}
 			if s.Kind != trail.PRStep {
 				v.targets = append(v.targets, fmt.Sprintf("step:%d", i+1))
-				text := trail.Clean(s.Value)
+				text := trail.StripControl(s.Value)
 				if s.Kind == trail.WorkerStep {
 					text = linkPRs(s.workerLine(!s.done()))
 				}
@@ -624,7 +624,7 @@ func (a App) Statusline(f session.Found) string {
 		case next.Kind == trail.WorkerStep:
 			s += " · ▶ " + ansi.Truncate(next.workerLine(true), statusWorkerWidth, "…")
 		default:
-			s += " · ▶ " + ansi.Truncate(trail.Clean(next.Value), statusStepWidth, "")
+			s += " · ▶ " + ansi.Truncate(trail.StripControl(next.Value), statusStepWidth, "")
 		}
 		return s
 	}
@@ -663,7 +663,7 @@ func (a App) summary(name string) string {
 	case next.Kind == trail.PRStep:
 		s += ", next " + trail.Ref(next.Value)
 	default:
-		s += ", next " + strconv.Quote(trail.Clean(next.Value))
+		s += ", next " + strconv.Quote(trail.StripControl(next.Value))
 	}
 	return s
 }
@@ -733,9 +733,9 @@ func (a App) List(all bool) string {
 		switch {
 		case next == nil:
 		case next.Kind == trail.PRStep:
-			desc = "▶ " + ansi.Truncate(shortRef(trail.Ref(next.Value))+" "+trail.Clean(next.state.Title), lsNextWidth, "")
+			desc = "▶ " + ansi.Truncate(shortRef(trail.Ref(next.Value))+" "+trail.StripControl(next.state.Title), lsNextWidth, "")
 		default:
-			desc = "▶ " + ansi.Truncate(trail.Clean(next.Value), lsNextWidth, "")
+			desc = "▶ " + ansi.Truncate(trail.StripControl(next.Value), lsNextWidth, "")
 		}
 		suffix := ""
 		if n := attached[name]; n > 0 {
@@ -753,7 +753,7 @@ func (a App) paneTitles(panes []string) map[string]string {
 	titles := make([]string, len(panes))
 	var wg sync.WaitGroup
 	for i, pane := range panes {
-		wg.Go(func() { titles[i] = trail.Clean(a.Title(pane)) })
+		wg.Go(func() { titles[i] = trail.StripControl(a.Title(pane)) })
 	}
 	wg.Wait()
 	out := map[string]string{}

@@ -36,7 +36,7 @@ var (
 
 func ValidName(s string) bool { return namePattern.MatchString(s) }
 
-func Clean(s string) string {
+func StripControl(s string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
 			return -1
@@ -239,7 +239,7 @@ func (s Store) Load(name string) (steps []Step, notes []string) {
 	if at := slices.IndexFunc(lines, isNotes); at >= 0 {
 		for _, line := range lines[at+1:] {
 			if strings.TrimSpace(line) != "" {
-				notes = append(notes, Clean(line))
+				notes = append(notes, StripControl(line))
 			}
 		}
 	}
@@ -268,7 +268,7 @@ func (s Store) Add(name string, next bool, steps ...string) error {
 		}
 		var add []string
 		for _, st := range steps {
-			st = Clean(st)
+			st = StripControl(st)
 			if u := LeadingURL(st); u != "" {
 				st = Ref(u)
 			}
@@ -355,7 +355,7 @@ func (s Store) Link(name string, target int, ref string) error {
 }
 
 func (s Store) Note(name, text string) error {
-	text = Clean(text)
+	text = StripControl(text)
 	if !datedNote.MatchString(text) {
 		text = time.Now().Format(time.DateOnly) + " " + text
 	}
