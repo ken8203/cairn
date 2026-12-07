@@ -215,6 +215,20 @@ func TestWaitEndsAgain(t *testing.T) {
 	})
 }
 
+func TestWaitAfterDelivery(t *testing.T) {
+	c, trails, hosts := waiter(t, oneWorker)
+	synctest.Test(t, func(t *testing.T) {
+		hosts.set("devbox/a", reporting(Report{State: "done", Message: "green", Since: time.Now()}))
+		if o, err := c.Wait(trails, "t", time.Second); err != nil || o.Status != "done" {
+			t.Fatal(o, err)
+		}
+		hosts.set("devbox/a", Status{State: "gone"})
+		if o, err := c.Wait(trails, "t", time.Second); !errors.Is(err, ErrTimeout) {
+			t.Errorf("a delivered worker's host rebooted: got %q, %v", o.Status, err)
+		}
+	})
+}
+
 func TestWaitRecords(t *testing.T) {
 	const pr = "https://github.com/o/r/pull/12"
 	c, trails, hosts := waiter(t, "# t\n\n- [ ] worker devbox/a\n- [ ] release\n\n## Notes\n")
