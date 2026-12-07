@@ -21,6 +21,8 @@ import (
 
 var ciMark = map[string]string{"pass": "\x1b[32m●\x1b[0m", "fail": "\x1b[31m✗\x1b[0m", "pending": "\x1b[33m◌\x1b[0m", "none": " "}
 
+var settledStates = []string{"done", "error", "exited", "gone"}
+
 var workerColor = map[string]string{"blocked": "1;33", "error": "31", "exited": "31", "working": "36", "done": "32"}
 
 var stateStyle = map[string]struct{ label, color string }{
@@ -217,6 +219,9 @@ func (s step) done() bool {
 
 func (s step) workerLine(paint bool) string {
 	status := s.status.State
+	if status == "" {
+		return s.Worker.String()
+	}
 	switch {
 	case status == "working" || status == "idle":
 		if !s.status.Since.IsZero() {
@@ -330,7 +335,11 @@ func (a App) read(b *board) {
 		case trail.PRStep:
 			b.steps[i].state = b.prs[s.Value]
 		case trail.WorkerStep:
-			b.steps[i].status = a.Workers.Status(s.Worker)
+			status := a.Workers.Status(s.Worker)
+			if s.Ticked && !slices.Contains(settledStates, status.State) {
+				status = worker.Status{}
+			}
+			b.steps[i].status = status
 		}
 	}
 }

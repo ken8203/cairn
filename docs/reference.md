@@ -130,7 +130,9 @@ Statuses are cached for 15 seconds. `cairn`, `cairn show` (with `--json` too) an
 statusline answer from the cache at once and ask about stale ones in the background, so a
 slow or unreachable host never holds them up; a worker nobody has asked about yet shows as
 `unknown`. The [TUI panel](#panel) asks as it refreshes. A ticked worker step is finished
-with: like a merged PR, it keeps the answer it has, until `r` in the panel asks again.
+with: like a merged PR, it keeps the answer it has, until `r` in the panel asks again. It
+shows that answer only when it is a final one, `done`, `error`, `exited` or `gone`.
+Anything else, such as `working`, would go stale there, so the row is `host/name` alone.
 
 ## Waiting for workers
 
@@ -518,7 +520,8 @@ the pane to the session last run there, then the folder.
 - A [worker](#workers) step has `host`, `name` and `state` (`blocked`, `error`,
   `working`, `done`, `idle`, `exited`, `gone` or `unknown`); `message`, left out when
   empty; and `since`, when the report behind `state` arrived, left out when unknown. Its
-  `text` is the line views show for it, and its `done` says only whether it is ticked.
+  `text` is the line views show for it, and its `done` says only whether it is ticked. A
+  ticked one whose answer isn't final has no `state`, `message` or `since`.
 - `prs` are the PRs the session touched that aren't on its trail, each like a PR step's
   PR, and `[]` when there are none.
 
