@@ -299,8 +299,8 @@ func TestWaitRereadsTrail(t *testing.T) {
 
 		done = wait()
 		time.Sleep(7 * time.Second)
-		for _, n := range []int{1, 3} {
-			if err := trails.Tick("t", n); err != nil {
+		for _, n := range []string{"1", "3"} {
+			if err := trails.Toggle("t", n); err != nil {
 				t.Fatal(err)
 			}
 		}

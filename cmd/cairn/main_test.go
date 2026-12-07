@@ -42,6 +42,22 @@ func testApp(t *testing.T, known map[string]github.PR) ui.App {
 	return app
 }
 
+func output(t *testing.T, app ui.App, args ...string) (string, error) {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := os.Stdout
+	os.Stdout = w
+	err = run(app, args)
+	os.Stdout = saved
+	w.Close()
+	out, _ := io.ReadAll(r)
+	r.Close()
+	return string(out), err
+}
+
 func writeTrail(t *testing.T, app ui.App, name, content string) {
 	t.Helper()
 	if err := os.MkdirAll(app.Sessions.Trails.Dir, 0o755); err != nil {
@@ -262,9 +278,12 @@ func TestCLIErrors(t *testing.T) {
 	os.RemoveAll(app.Cache.Dir)
 	run(app, []string{"use", "t"})
 	for args, want := range map[string]string{
-		"done":          "usage: cairn done <step number>",
-		"link 1":        "usage: cairn link <step number> <owner/repo#n | PR URL>",
-		"link x y":      "usage: cairn link <step number> <owner/repo#n | PR URL>",
+		"done":          "usage: cairn done <step number | name>",
+		"done two args": "usage: cairn done <step number | name>",
+		"untick":        "usage: cairn untick <step number | name>",
+		"link 1":        "usage: cairn link <step number | name> <owner/repo#n | PR URL>",
+		"link x y":      "usage: cairn link <step number | name> <owner/repo#n | PR URL>",
+		"link a b o/r":  "usage: cairn link <step number | name> <owner/repo#n | PR URL>",
 		"link 1 o/r#9":  "o/r#9: no such PR",
 		"note":          "usage: cairn note <text>",
 		"add":           "usage: cairn add <owner/repo#n | PR URL | text>...",
@@ -280,7 +299,7 @@ func TestCLIErrors(t *testing.T) {
 }
 
 func TestDoneAfterRowsShift(t *testing.T) {
-	app := testApp(t, nil)
+	app := testApp(t, map[string]github.PR{trail.URL("acme/web#45"): {Number: 45, State: "OPEN"}})
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "s1")
 	writeTrail(t, app, "t", "# t\n\n- [ ] enable the flag\n- [x] worker devbox/old\n- [ ] release\n\n## Notes\n")
 	if err := run(app, []string{"use", "t"}); err != nil {
@@ -289,12 +308,24 @@ func TestDoneAfterRowsShift(t *testing.T) {
 	if err := app.Sessions.Trails.Add("t", true, "acme/api#12"); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(app, []string{"done", "3"}); err != nil {
-		t.Fatal(err)
+	for _, tt := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"done", "3"}, "step 3 was already ticked: worker devbox/old\n"},
+		{[]string{"done", "release"}, "ticked step 4: release\n"},
+		{[]string{"untick", "release"}, "unticked step 4: release\n"},
+		{[]string{"untick", "release"}, "step 4 was already unticked: release\n"},
+		{[]string{"done", "devbox/old"}, "step 3 was already ticked: worker devbox/old\n"},
+		{[]string{"link", "enable the flag", "acme/web#45"}, "linked step 2: enable the flag -> acme/web#45\n"},
+	} {
+		if out, err := output(t, app, tt.args...); err != nil || out != tt.want {
+			t.Errorf("%q: %q, %v", tt.args, out, err)
+		}
 	}
-	want := "# t\n\n- [ ] acme/api#12\n- [ ] enable the flag\n- [x] worker devbox/old\n- [ ] release\n\n## Notes\n"
+	want := "# t\n\n- [ ] acme/api#12\n- [ ] acme/web#45\n- [x] worker devbox/old\n- [ ] release\n\n## Notes\n"
 	if got := readTrail(t, app, "t"); got != want {
-		t.Errorf("a number read before the PR arrived changed:\n%s", got)
+		t.Errorf("trail:\n%s", got)
 	}
 }
 
@@ -365,14 +396,8 @@ func TestShowJSONFollowsPane(t *testing.T) {
 	app.Sessions.Bind("s2", "t")
 	app.Sessions.NotePane("s2", "rex-p1")
 	t.Setenv("REX_BLOCK", "block:p1")
-	r, w, _ := os.Pipe()
-	stdout := os.Stdout
-	os.Stdout = w
-	err := run(app, []string{"--json"})
-	os.Stdout = stdout
-	w.Close()
-	out, _ := io.ReadAll(r)
-	if err != nil || !strings.HasPrefix(string(out), `{"trail":{"name":"t",`) {
+	out, err := output(t, app, "--json")
+	if err != nil || !strings.HasPrefix(out, `{"trail":{"name":"t",`) {
 		t.Errorf("--json = %q, %v", out, err)
 	}
 }

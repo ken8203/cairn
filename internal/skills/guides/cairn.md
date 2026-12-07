@@ -28,27 +28,35 @@ cairn ls [--all]       unfinished trails, or all, with their progress and next s
 cairn use <name>       attach this session to a trail, creating it if needed
 cairn add <step>...    append steps: owner/repo#n, a PR URL, free text, or
                        "worker <host>/<name>"
-cairn link <n> <pr>    turn free-text step n into that PR once it's open
-cairn done <n>         tick (or untick) free-text or worker step n
+cairn link <step> <pr> turn a free-text step into that PR once it's open
+cairn done <step>      tick a free-text or worker step
+cairn untick <step>    untick one
 cairn wait [--for <seconds>]
                        block until a worker has news; prints it as one JSON line
 cairn note <text>      append a dated note
 ```
 
-Step numbers are the row numbers `cairn` prints. A trail name starts with a letter or
-digit and uses letters, digits, `.`, `_` and `-`.
+`<step>` is a name or a row number. Name the step: numbers shift whenever the hook or
+`cairn wait` puts a PR on the trail, so one you read earlier may now be another row. A
+name is a worker step's whole `<host>/<name>` or a text step's whole text. `done` and
+`untick` also take a part of a text that only one text step has. `link` replaces the step,
+so it takes no part of a text, and refuses a name that is on several rows. All three print
+the row they acted on; check it is the one you meant.
+
+A trail name starts with a letter or digit and uses letters, digits, `.`, `_` and `-`.
 
 ## What to do
 
 - When a session starts, cairn may say this folder's branch is on a trail. If you're
   continuing that work, run `cairn use <name>` to join it; otherwise leave it alone.
-  Until you join, `cairn` shows that trail but `add`, `done`, `note` and `link` refuse.
+  Until you join, `cairn` shows that trail but `add`, `done`, `untick`, `note` and `link`
+  refuse.
 - At the start of multi-PR or multi-step work, `cairn use <short-name>` (or join the
   trail the user names), then `cairn add` the steps you already know, in order.
 - Add steps that aren't PRs as free text: `cairn add "release api 5.7" "enable FLAG on
-  staging"`. Tick them with `cairn done <n>` once they're actually done.
-- Planned a PR before opening it? Add it as text, then `cairn link <n> <pr>` once it
-  exists.
+  staging"`. Tick them with `cairn done "release api 5.7"` once they're actually done.
+- Planned a PR before opening it? Add it as text, then `cairn link "<its whole text>" <pr>`
+  once it exists.
 - A step `worker <host>/<name>` follows an agent working in that Rex session, and `cairn`
   shows its live status, such as `blocked: <question>` or `done: <summary>`. `delegate`
   maintains these steps itself: don't add, tick or link the ones for its workers. Add one

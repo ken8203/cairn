@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -170,8 +169,7 @@ func (m *panel) key(k string) tea.Cmd {
 		}
 		picked := m.v.targets[i-1]
 		if s, ok := strings.CutPrefix(picked, "step:"); ok {
-			n, _ := strconv.Atoi(s)
-			if err := m.app.Sessions.Trails.Tick(m.b.name, n); err != nil {
+			if err := m.app.Sessions.Trails.Toggle(m.b.name, s); err != nil {
 				m.err = err
 				return tea.Quit
 			}

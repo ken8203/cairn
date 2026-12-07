@@ -124,47 +124,153 @@ func TestAddConcurrently(t *testing.T) {
 	}
 }
 
-func TestTick(t *testing.T) {
+func TestSetTicked(t *testing.T) {
+	rows := []string{
+		"[ ] o/r#1",
+		"[x] release",
+		"[ ] release",
+		"[ ] write the release notes",
+		"[ ] enable FLAG on staging",
+		"[ ] enable FLAG on production",
+		"[x] worker devbox/flags",
+		"[ ] worker devbox/flags",
+		"[ ] worker devbox/api",
+	}
+	content := func(rows []string) string { return "# t\n\n- " + strings.Join(rows, "\n- ") + "\n\n## Notes\n" }
+	for _, tt := range []struct {
+		step    string
+		ticked  bool
+		row     int
+		changed bool
+		err     string
+	}{
+		{step: "3", ticked: true, row: 3, changed: true},
+		{step: "2", ticked: true, row: 2},
+		{step: "2", ticked: false, row: 2, changed: true},
+		{step: "3", ticked: false, row: 3},
+		{step: "release", ticked: true, row: 3, changed: true},
+		{step: "release", ticked: false, row: 2, changed: true},
+		{step: "notes", ticked: true, row: 4, changed: true},
+		{step: "on staging", ticked: true, row: 5, changed: true},
+		{step: "devbox/flags", ticked: true, row: 8, changed: true},
+		{step: "devbox/flags", ticked: false, row: 7, changed: true},
+		{step: "devbox/api", ticked: false, row: 9},
+		{step: "FLAG", ticked: true, err: `"FLAG" matches several steps: 5 "enable FLAG on staging", 6 "enable FLAG on production"`},
+		{step: "api", ticked: true, err: `no step "api"; name a worker as <host>/<name>: 9 "worker devbox/api"`},
+		{step: "worker devbox/api", ticked: true, err: `no step "worker devbox/api"; name a worker as <host>/<name>: 9 "worker devbox/api"`},
+		{step: "o/r#1", ticked: true, err: `no step "o/r#1"`},
+		{step: "Release", ticked: true, err: `no step "Release"`},
+		{step: "1", ticked: true, err: "step 1 is a PR; it ticks itself once merged"},
+		{step: "1", ticked: false, err: "step 1 is a PR; it ticks itself once merged"},
+		{step: "0", ticked: true, err: "no step 0"},
+		{step: "10", ticked: true, err: "no step 10"},
+		{step: "99999999999999999999", ticked: true, err: "no step 99999999999999999999"},
+	} {
+		s := Store{Dir: t.TempDir()}
+		writeTrail(t, s, "t", content(rows))
+		row, changed, err := s.SetTicked("t", tt.step, tt.ticked)
+		want := slices.Clone(rows)
+		if tt.err != "" {
+			if err == nil || err.Error() != tt.err {
+				t.Errorf("%q: err = %v, want %q", tt.step, err, tt.err)
+			}
+		} else {
+			text := rows[tt.row-1][len("[ ] "):]
+			if err != nil || row != (Row{N: tt.row, Text: text}) || changed != tt.changed {
+				t.Errorf("%q: got %+v, %v, %v", tt.step, row, changed, err)
+			}
+			if tt.ticked {
+				want[tt.row-1] = "[x] " + text
+			} else {
+				want[tt.row-1] = "[ ] " + text
+			}
+		}
+		if got := readTrail(t, s, "t"); got != content(want) {
+			t.Errorf("%q %v:\n%s", tt.step, tt.ticked, got)
+		}
+	}
+}
+
+func TestToggle(t *testing.T) {
 	s := Store{Dir: t.TempDir()}
 	writeTrail(t, s, "t", sample)
-	if err := s.Tick("t", 3); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Tick("t", 2); err != nil {
-		t.Fatal(err)
+	for _, n := range []string{"3", "2"} {
+		if err := s.Toggle("t", n); err != nil {
+			t.Fatal(err)
+		}
 	}
 	want := "# t\n\n- [ ] o/r#1\n- [ ] release\n- [x] flag on\n\n## Notes\n\n- 11-02 hi\n"
 	if got := readTrail(t, s, "t"); got != want {
 		t.Errorf("got\n%s", got)
 	}
-	if err := s.Tick("t", 1); err == nil || err.Error() != "step 1 is a PR; it ticks itself once merged" {
-		t.Errorf("ticking a PR: %v", err)
-	}
-	if err := s.Tick("t", 4); err == nil || err.Error() != "no step 4" {
-		t.Errorf("missing step: %v", err)
+	if err := s.Toggle("t", "1"); err == nil || err.Error() != "step 1 is a PR; it ticks itself once merged" {
+		t.Errorf("toggling a PR: %v", err)
 	}
 }
 
 func TestLink(t *testing.T) {
 	s := Store{Dir: t.TempDir()}
 	writeTrail(t, s, "t", "# t\n\n- [x] open the PR\n- [ ] release\n- [ ] o/r#7\n\n## Notes\n")
-	if err := s.Link("t", 1, "o/r#7"); err != nil {
-		t.Fatal(err)
+	if row, err := s.Link("t", "1", "o/r#7"); err != nil || row != (Row{N: 1, Text: "open the PR"}) {
+		t.Fatal(row, err)
 	}
 	if got, want := readTrail(t, s, "t"), "# t\n\n- [ ] o/r#7\n- [ ] release\n\n## Notes\n"; got != want {
 		t.Errorf("got\n%s", got)
 	}
-	if err := s.Link("t", 1, "o/r#8"); err == nil || err.Error() != "step 1 is already a PR" {
-		t.Errorf("relinking: %v", err)
+	for step, want := range map[string]string{
+		"1":           "step 1 is already a PR",
+		"5":           "no step 5",
+		"open the PR": `no step "open the PR"`,
+	} {
+		if _, err := s.Link("t", step, "o/r#8"); err == nil || err.Error() != want {
+			t.Errorf("%q: %v", step, err)
+		}
 	}
-	if err := s.Link("t", 5, "o/r#8"); err == nil || err.Error() != "no step 5" {
-		t.Errorf("missing step: %v", err)
+
+	writeTrail(t, s, "u", "# u\n\n- [ ] o/r#8\n- [x] ship it\n- [ ] worker devbox/a\n\n## Notes\n")
+	if row, err := s.Link("u", "ship it", "o/r#8"); err != nil || row != (Row{N: 1, Text: "ship it"}) {
+		t.Fatal(row, err)
+	}
+	if row, err := s.Link("u", "devbox/a", "o/r#9"); err != nil || row != (Row{N: 2, Text: "worker devbox/a"}) {
+		t.Fatal(row, err)
+	}
+	if got, want := readTrail(t, s, "u"), "# u\n\n- [ ] o/r#8\n- [ ] o/r#9\n\n## Notes\n"; got != want {
+		t.Errorf("got\n%s", got)
+	}
+}
+
+func TestLinkRunTwice(t *testing.T) {
+	for _, tt := range []struct {
+		rows, after, err string
+	}{
+		{
+			rows:  "- [ ] release\n- [ ] announce release",
+			after: "- [ ] o/r#7\n- [ ] announce release",
+			err:   `no step "release"; link takes a step's whole text: 2 "announce release"`,
+		},
+		{
+			rows:  "- [x] release\n- [ ] release",
+			after: "- [x] release\n- [ ] release",
+			err:   `"release" is on several steps, link one by its number: 1 "release", 2 "release"`,
+		},
+	} {
+		s := Store{Dir: t.TempDir()}
+		writeTrail(t, s, "t", "# t\n\n"+tt.rows+"\n\n## Notes\n")
+		s.Link("t", "release", "o/r#7")
+		if _, err := s.Link("t", "release", "o/r#7"); err == nil || err.Error() != tt.err {
+			t.Errorf("%q: err = %v", tt.rows, err)
+		}
+		if got, want := readTrail(t, s, "t"), "# t\n\n"+tt.after+"\n\n## Notes\n"; got != want {
+			t.Errorf("%q:\n%s", tt.rows, got)
+		}
 	}
 }
 
 func TestMissingTrail(t *testing.T) {
 	s := Store{Dir: t.TempDir()}
-	for name, err := range map[string]error{"tick": s.Tick("t", 1), "link": s.Link("t", 1, "o/r#9")} {
+	_, _, tick := s.SetTicked("t", "1", true)
+	_, link := s.Link("t", "1", "o/r#9")
+	for name, err := range map[string]error{"tick": tick, "link": link} {
 		if err == nil || err.Error() != "t: no such trail" {
 			t.Errorf("%s on a missing trail: %v", name, err)
 		}
@@ -232,7 +338,7 @@ func TestWorkerSteps(t *testing.T) {
 			t.Errorf("%q is a %s step", st.Value, st.Kind)
 		}
 	}
-	if err := s.Tick("t", 1); err != nil {
+	if err := s.Toggle("t", "1"); err != nil {
 		t.Fatal(err)
 	}
 	if steps, _ := s.Load("t"); steps[0].Ticked {

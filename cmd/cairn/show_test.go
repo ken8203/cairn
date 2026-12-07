@@ -1,7 +1,6 @@
 package main
 
 import (
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,18 +40,7 @@ func TestShowExplicitPane(t *testing.T) {
 		{[]string{"show", "--pane", "rex-absent", "--json", "--dir", repo}, `"via":"dir"`},
 		{[]string{"show", "--pane", "hc-t1.core"}, "theirs"},
 	} {
-		r, w, err := os.Pipe()
-		if err != nil {
-			t.Fatal(err)
-		}
-		saved := os.Stdout
-		os.Stdout = w
-		err = run(app, tt.args)
-		os.Stdout = saved
-		w.Close()
-		out, _ := io.ReadAll(r)
-		r.Close()
-		if err != nil || !strings.Contains(string(out), tt.want) {
+		if out, err := output(t, app, tt.args...); err != nil || !strings.Contains(out, tt.want) {
 			t.Errorf("%v: %s, %v", tt.args, out, err)
 		}
 	}

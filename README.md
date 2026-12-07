@@ -79,14 +79,18 @@ cairn ls [--all]       unfinished trails, or all, with their progress and next s
 cairn use <name>       attach this session to a trail, creating it if needed
 cairn add <step>...    append steps: owner/repo#n, a PR URL, free text, or
                        "worker <host>/<name>"
-cairn link <n> <pr>    turn free-text step n into that PR once it's open
-cairn done <n>         tick (or untick) free-text or worker step n
+cairn link <step> <pr> turn a free-text step into that PR once it's open
+cairn done <step>      tick a free-text or worker step
+cairn untick <step>    untick one
 cairn wait             block until a worker on the trail has news, printed as JSON
 cairn note <text>      append a note
 cairn panel            show or hide the trail beside this pane
 ```
 
-A trail's name starts with a letter or digit and uses letters, digits, `.`, `_` and `-`.
+`<step>` is a row number or a name, as in `cairn done "release api"`. `done` and `untick`
+also take part of a text step; `link` wants the whole text, on one row
+([how names match](docs/reference.md#trails)). A trail's name starts with a letter or digit
+and uses letters, digits, `.`, `_` and `-`.
 
 `cairn --help` lists every command.
 
