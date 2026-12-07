@@ -31,6 +31,8 @@ type Outcome struct {
 	Since   time.Time `json:"since,omitzero"`
 }
 
+func (r Report) delivers() bool { return r.State == "done" && r.Message != "" }
+
 func outcomes(w trail.Worker, s Status, now time.Time) []Outcome {
 	var out []Outcome
 	add := func(status string, r Report) {
@@ -41,7 +43,7 @@ func outcomes(w trail.Worker, s Status, now time.Time) []Outcome {
 	}
 	for _, r := range s.Reports {
 		switch {
-		case r.State == "done" && r.Message != "":
+		case r.delivers():
 			if r.Title == "partial" {
 				add("partial", r)
 			} else {
@@ -106,26 +108,42 @@ func (c Cache) editReported(name string, edit func([]string) ([]string, error)) 
 	return trail.WriteAtomic(file, b)
 }
 
+func endKeys(worker string) []string {
+	return []string{
+		Outcome{Worker: worker, Status: "exited"}.key(),
+		Outcome{Worker: worker, Status: "gone"}.key(),
+	}
+}
+
 func (c Cache) claim(trails trail.Store, name string, o Outcome) (claimed bool, err error) {
 	err = c.editReported(name, func(keys []string) ([]string, error) {
-		if slices.Contains(keys, o.key()) {
+		n := len(keys)
+		if !slices.Contains(keys, o.key()) {
+			if err := o.record(trails, name); err != nil {
+				return nil, err
+			}
+			claimed = true
+			keys = append(keys, o.key())
+		}
+		if o.Status == "done" || o.Status == "partial" {
+			for _, end := range endKeys(o.Worker) {
+				if !slices.Contains(keys, end) {
+					keys = append(keys, end)
+				}
+			}
+		}
+		if len(keys) == n {
 			return nil, nil
 		}
-		if err := o.record(trails, name); err != nil {
-			return nil, err
-		}
-		claimed = true
-		return append(keys, o.key()), nil
+		return keys, nil
 	})
 	return claimed, err
 }
 
-func (c Cache) reopen(name string, up []trail.Worker) error {
+func (c Cache) reopen(name string, underway []trail.Worker) error {
 	var ends []string
-	for _, w := range up {
-		for _, status := range []string{"exited", "gone"} {
-			ends = append(ends, Outcome{Worker: w.String(), Status: status}.key())
-		}
+	for _, w := range underway {
+		ends = append(ends, endKeys(w.String())...)
 	}
 	return c.editReported(name, func(keys []string) ([]string, error) {
 		n := len(keys)
@@ -151,13 +169,14 @@ func (c Cache) Wait(trails trail.Store, name string, limit time.Duration) (Outco
 			return Outcome{}, errors.New("no workers to wait for")
 		}
 		found := c.Refresh(true, workers)
-		var up []trail.Worker
+		var underway []trail.Worker
 		for _, w := range workers {
-			if state := found[w].State; state != Unknown && state != "exited" && state != "gone" {
-				up = append(up, w)
+			s := found[w]
+			if s.State != Unknown && s.State != "exited" && s.State != "gone" && !slices.ContainsFunc(s.Reports, Report.delivers) {
+				underway = append(underway, w)
 			}
 		}
-		if err := c.reopen(name, up); err != nil {
+		if err := c.reopen(name, underway); err != nil {
 			return Outcome{}, err
 		}
 		for _, w := range workers {

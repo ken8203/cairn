@@ -175,6 +175,14 @@ reports again, as after another round of work, does so at a new time. `exited` a
 have none, so each is reported once, and again only if `cairn wait` has since seen the
 session back.
 
+A worker whose `done` or `partial` has been reported has delivered, so its `exited` and
+`gone` are not reported at all, as when its host reboots while its PR waits for review;
+views still show them. That lasts until `cairn wait` sees the session up without a `done`
+report that has a message, as at the start of a follow-up round, whose coordinator clears
+the old report. A `working` state alone doesn't end it, since an agent still works for a
+moment after it reports. A follow-up whose session dies before any wait has seen it is not
+reported.
+
 Reporting an outcome records it on the trail:
 
 - a `done` or `partial` whose message starts with a GitHub PR URL adds that PR, ahead of
