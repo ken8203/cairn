@@ -173,3 +173,32 @@ func TestAge(t *testing.T) {
 		}
 	}
 }
+
+func TestTickedWorkerStatus(t *testing.T) {
+	since := time.Now().Add(-8 * time.Minute)
+	for name, tc := range map[string]struct {
+		status worker.Status
+		want   string
+	}{
+		"working": {worker.Status{State: "working", Since: since}, "devbox/old"},
+		"idle":    {worker.Status{State: "idle", Since: since}, "devbox/old"},
+		"blocked": {worker.Status{State: "blocked", Message: "which branch?", Since: since}, "devbox/old"},
+		"unknown": {worker.Status{State: worker.Unknown}, "devbox/old"},
+		"done":    {worker.Status{State: "done", Message: "shipped"}, "devbox/old  done: shipped"},
+		"error":   {worker.Status{State: "error", Message: "out of memory"}, "devbox/old  error: out of memory"},
+		"exited":  {worker.Status{State: "exited"}, "devbox/old  exited"},
+		"gone":    {worker.Status{State: "gone"}, "devbox/old  gone"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, _ := workerApp(t, map[string]worker.Status{"old": tc.status})
+			f := a.Find("s1", "", "")
+			if got := ansi.Strip(render(a.gather(f, false), 0, nil).lines[2]); got != "  1   ✓ "+tc.want {
+				t.Errorf("row = %q, want %q", got, tc.want)
+			}
+			s := a.Data(f).Trail.Steps[0]
+			if shown := tc.want != "devbox/old"; s.Text != tc.want || (s.State != "") != shown || !shown && (s.Message != "" || !s.Since.IsZero()) {
+				t.Errorf("data = %+v", s)
+			}
+		})
+	}
+}

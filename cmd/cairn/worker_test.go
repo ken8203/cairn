@@ -63,7 +63,7 @@ echo '{"sessions":{"probe":{"blocks":[{"running":true,"records":[{"app":"delegat
 		t.Errorf("statusline = %q", got)
 	}
 	run("done", "1")
-	if got := run("--json"); !strings.Contains(got, `"done":1,"total":1,"steps":[{"n":1,"kind":"worker","text":"devbox/probe  blocked: hi","done":true,"state":"blocked"`) {
+	if got := run("--json"); !strings.Contains(got, `"done":1,"total":1,"steps":[{"n":1,"kind":"worker","text":"devbox/probe","done":true,"host":"devbox","name":"probe"}`) {
 		t.Errorf("ticked: %s", got)
 	}
 	calls := readURLs(log)
