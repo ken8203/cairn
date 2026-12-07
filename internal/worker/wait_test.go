@@ -182,35 +182,95 @@ func TestWaitOnce(t *testing.T) {
 	})
 }
 
-func TestWaitEndsAgain(t *testing.T) {
+type look struct {
+	status Status
+	want   string
+}
+
+func watch(t *testing.T, looks []look) {
+	t.Helper()
 	c, trails, hosts := waiter(t, oneWorker)
 	synctest.Test(t, func(t *testing.T) {
-		for i, tt := range []struct {
-			status Status
-			want   string
-		}{
-			{Status{State: "gone"}, "gone"},
-			{Status{State: "gone"}, ""},
-			{Status{}, ""},
-			{Status{State: "gone"}, ""},
-			{Status{State: "working"}, ""},
-			{Status{State: "gone"}, "gone"},
-			{Status{State: "exited"}, "exited"},
-			{Status{State: "idle"}, ""},
-			{Status{State: "exited"}, "exited"},
-		} {
-			if tt.status.State == "" {
+		for i, l := range looks {
+			if l.status.State == "" {
 				hosts.drop("devbox/a")
 			} else {
-				hosts.set("devbox/a", tt.status)
+				hosts.set("devbox/a", l.status)
 			}
 			o, err := c.Wait(trails, "t", time.Second)
 			if err != nil && !errors.Is(err, ErrTimeout) {
 				t.Fatal(err)
 			}
-			if o.Status != tt.want {
-				t.Errorf("look %d, %q: got %q, want %q", i, tt.status.State, o.Status, tt.want)
+			if o.Status != l.want {
+				t.Errorf("look %d, %q: got %q, want %q", i, l.status.State, o.Status, l.want)
 			}
+		}
+	})
+}
+
+func TestWaitEndsAgain(t *testing.T) {
+	watch(t, []look{
+		{Status{State: "gone"}, "gone"},
+		{Status{State: "gone"}, ""},
+		{Status{}, ""},
+		{Status{State: "gone"}, ""},
+		{Status{State: "working"}, ""},
+		{Status{State: "gone"}, "gone"},
+		{Status{State: "exited"}, "exited"},
+		{Status{State: "idle"}, ""},
+		{Status{State: "exited"}, "exited"},
+	})
+}
+
+func TestWaitAfterDelivery(t *testing.T) {
+	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	green := Report{State: "done", Message: "green", Since: at}
+	half := Report{State: "done", Title: "partial", Message: "half", Since: at}
+	boom := Report{State: "error", Message: "boom", Since: at}
+	with := func(state string, reports ...Report) Status { return Status{State: state, Reports: reports} }
+	gone, exited, unreachable := with("gone"), with("exited"), Status{}
+	for name, looks := range map[string][]look{
+		"its host reboots":       {{with("done", green), "done"}, {gone, ""}, {exited, ""}},
+		"exited in one look":     {{with("exited", green), "done"}, {with("exited", green), ""}, {gone, ""}},
+		"still working":          {{with("working", green), "done"}, {with("working", green), ""}, {gone, ""}},
+		"unreachable in between": {{with("done", green), "done"}, {unreachable, ""}, {gone, ""}},
+		"partial":                {{with("idle", half), "partial"}, {exited, ""}},
+		"a follow-up round": {
+			{with("done", green), "done"}, {with("working"), ""}, {gone, "gone"},
+		},
+		"the same report seen again": {
+			{with("done", green), "done"}, {with("working"), ""}, {with("done", green), ""}, {gone, ""},
+		},
+		"a done not yet reported": {{with("working", boom, green), "error"}, {gone, "gone"}},
+	} {
+		t.Run(name, func(t *testing.T) { watch(t, looks) })
+	}
+}
+
+func TestWaitStaysQuietPastAnotherWorker(t *testing.T) {
+	c, trails, hosts := waiter(t, "# t\n\n- [ ] worker devbox/b\n- [ ] worker devbox/a\n\n## Notes\n")
+	synctest.Test(t, func(t *testing.T) {
+		next := func() string {
+			t.Helper()
+			o, err := c.Wait(trails, "t", time.Second)
+			if err != nil && !errors.Is(err, ErrTimeout) {
+				t.Fatal(err)
+			}
+			return o.Worker + " " + o.Status
+		}
+		working := reporting(Report{State: "working", Since: time.Now()})
+		hosts.set("devbox/b", working)
+		hosts.set("devbox/a", Status{State: "working", Reports: []Report{{State: "done", Message: "green", Since: time.Now()}}})
+		if got := next(); got != "devbox/a done" {
+			t.Fatal(got)
+		}
+		hosts.set("devbox/b", reporting(Report{State: "error", Since: time.Now()}))
+		if got := next(); got != "devbox/b error" {
+			t.Fatal(got)
+		}
+		hosts.set("devbox/a", Status{State: "gone"})
+		if got := next(); got != " " {
+			t.Errorf("got %q", got)
 		}
 	})
 }
@@ -299,8 +359,8 @@ func TestWaitRereadsTrail(t *testing.T) {
 
 		done = wait()
 		time.Sleep(7 * time.Second)
-		for _, n := range []int{1, 3} {
-			if err := trails.Tick("t", n); err != nil {
+		for _, n := range []string{"1", "3"} {
+			if err := trails.Toggle("t", n); err != nil {
 				t.Fatal(err)
 			}
 		}

@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -306,52 +307,138 @@ func (s Store) Add(name string, next bool, steps ...string) error {
 	})
 }
 
-func (s Store) Tick(name string, target int) error {
-	return s.update(name, func(lines []string) ([]string, error) {
-		n := 0
-		for i, m := range stepLines(lines) {
-			if n++; n != target {
-				continue
-			}
-			if refPattern.MatchString(m[2]) {
-				return nil, fmt.Errorf("step %d is a PR; it ticks itself once merged", target)
-			}
-			if m[1] == " " {
-				lines[i] = "- [x] " + m[2]
-			} else {
-				lines[i] = "- [ ] " + m[2]
-			}
-			return lines, nil
-		}
-		return nil, fmt.Errorf("no step %d", target)
-	})
+type Row struct {
+	N    int
+	Text string
 }
 
-func (s Store) Link(name string, target int, ref string) error {
-	return s.update(name, func(lines []string) ([]string, error) {
-		n, at, text := 0, -1, ""
+type match struct {
+	Step
+	n, line int
+}
+
+func (m match) row() Row { return Row{N: m.n, Text: StripControl(m.Value)} }
+
+func (m match) name() string {
+	if m.Kind == WorkerStep {
+		return m.Worker.String()
+	}
+	return StripControl(m.Value)
+}
+
+func listed(matches []match) string {
+	var out []string
+	for _, m := range matches {
+		out = append(out, fmt.Sprintf("%d %q", m.n, m.Value))
+	}
+	return strings.Join(out, ", ")
+}
+
+func find(lines []string, step string, pending func(Step) bool) (match, error) {
+	var rows []match
+	for i, m := range stepLines(lines) {
+		rows = append(rows, match{Step: parseStep(m), n: len(rows) + 1, line: i})
+	}
+	if strings.Trim(step, "0123456789") == "" {
+		n, _ := strconv.Atoi(step)
+		if n < 1 || n > len(rows) {
+			return match{}, fmt.Errorf("no step %s", step)
+		}
+		return rows[n-1], nil
+	}
+	var whole, part, workers []match
+	for _, r := range rows {
+		switch {
+		case r.Kind == PRStep:
+		case r.name() == step:
+			whole = append(whole, r)
+		case r.Kind == WorkerStep && strings.Contains(r.Value, step):
+			workers = append(workers, r)
+		case r.Kind == TextStep && strings.Contains(r.name(), step):
+			part = append(part, r)
+		}
+	}
+	strict := pending == nil
+	found := whole
+	if len(found) == 0 && !strict {
+		found = part
+	}
+	switch {
+	case len(found) == 0 && len(part) > 0:
+		return match{}, fmt.Errorf("no step %q; link takes a step's whole text: %s", step, listed(part))
+	case len(found) == 0 && len(workers) > 0:
+		return match{}, fmt.Errorf("no step %q; name a worker as <host>/<name>: %s", step, listed(workers))
+	case len(found) == 0:
+		return match{}, fmt.Errorf("no step %q", step)
+	case strict && len(found) > 1:
+		return match{}, fmt.Errorf("%q is on several steps, link one by its number: %s", step, listed(found))
+	case slices.ContainsFunc(found, func(r match) bool { return r.name() != found[0].name() }):
+		return match{}, fmt.Errorf("%q matches several steps: %s", step, listed(found))
+	case strict:
+		return found[0], nil
+	}
+	return found[max(0, slices.IndexFunc(found, func(r match) bool { return pending(r.Step) }))], nil
+}
+
+func (s Store) mark(name, step string, to func(ticked bool) bool) (row Row, changed bool, err error) {
+	err = s.update(name, func(lines []string) ([]string, error) {
+		at, err := find(lines, step, func(st Step) bool { return to(st.Ticked) != st.Ticked })
+		if err != nil {
+			return nil, err
+		}
+		if at.Kind == PRStep {
+			return nil, fmt.Errorf("step %d is a PR; it ticks itself once merged", at.n)
+		}
+		row = at.row()
+		ticked := to(at.Ticked)
+		if changed = ticked != at.Ticked; !changed {
+			return nil, nil
+		}
+		box := "- [ ] "
+		if ticked {
+			box = "- [x] "
+		}
+		lines[at.line] = box + at.Value
+		return lines, nil
+	})
+	return row, changed, err
+}
+
+func (s Store) SetTicked(name, step string, ticked bool) (Row, bool, error) {
+	return s.mark(name, step, func(bool) bool { return ticked })
+}
+
+func (s Store) Toggle(name, step string) error {
+	_, _, err := s.mark(name, step, func(ticked bool) bool { return !ticked })
+	return err
+}
+
+func (s Store) Link(name, step, ref string) (row Row, err error) {
+	err = s.update(name, func(lines []string) ([]string, error) {
+		at, err := find(lines, step, nil)
+		if err != nil {
+			return nil, err
+		}
+		if at.Kind == PRStep {
+			return nil, fmt.Errorf("step %d is already a PR", at.n)
+		}
+		row = at.row()
 		var dupes []int
 		for i, m := range stepLines(lines) {
-			if n++; n == target {
-				at, text = i, m[2]
-				continue
-			}
-			if refPattern.FindString(m[2]) == ref {
+			if i != at.line && refPattern.FindString(m[2]) == ref {
 				dupes = append(dupes, i)
 			}
 		}
-		if at < 0 {
-			return nil, fmt.Errorf("no step %d", target)
-		}
-		if refPattern.MatchString(text) {
-			return nil, fmt.Errorf("step %d is already a PR", target)
-		}
-		lines[at] = "- [ ] " + ref
+		lines[at.line] = "- [ ] " + ref
 		for _, i := range slices.Backward(dupes) {
 			lines = slices.Delete(lines, i, i+1)
+			if i < at.line {
+				row.N--
+			}
 		}
 		return lines, nil
 	})
+	return row, err
 }
 
 func (s Store) Note(name, text string) error {

@@ -59,10 +59,30 @@ changes.
 
 `cairn add` refuses a PR GitHub doesn't know, and leaves out one the trail already has,
 so adding it again is safe. A step written before its PR exists
-becomes that PR with `cairn link <n> <pr>`, which also drops any other entry for it. A
-PR whose base branch is another step's head is shown as stacked, with a hint once that
-base has merged. Every row is numbered; the numbers are what `done` and `link` take. A
-PR's ref is a link to it (OSC 8), blue and underlined, with a red curly underline while its
+becomes that PR with `cairn link <step> <pr>`, which also drops any other entry for it.
+
+`cairn done <step>` ticks a text or worker step and `cairn untick <step>` unticks it;
+running either on a step already so changes nothing. `<step>`, which `link` takes too, is a row number
+when it is all digits, else a name. A row's number shifts when a PR joins the trail above it, as the hook and `cairn
+wait` add them, so a name is the safer of the two:
+
+- a worker step's whole `<host>/<name>`, never a part of it;
+- a text step's whole text; for `done` and `untick`, else a part of it that only one text
+  step contains.
+
+`link` takes no part of a text: it replaces the step's text, so the same command run again
+would reach whatever other step contains the part. For the same reason it refuses a name
+that is on several rows. `done` and `untick` take the first of those that still needs the
+change, so running one again moves on to the next.
+
+A name that fits no step, or several that differ, changes nothing, and the error lists the
+rows it could have meant. All three print the row they acted on, and `done` and `untick`
+say so when it was already that way. PR steps have no name here: by number, `done` and
+`untick` refuse them, as `link` does.
+
+A PR whose base branch is another step's head is shown as stacked, with a hint once that
+base has merged. Every row is numbered. A PR's ref is a link to it (OSC 8), blue and
+underlined, with a red curly underline while its
 CI fails, and its state is a chip in GitHub's color for it. A PR URL in a worker's message or a note shows as
 `repo#n`, linked and dotted underlined. Notes show their month and day, wrapped beside them.
 
@@ -84,7 +104,7 @@ A worker step follows an agent working somewhere else, in the Rex session labell
 
 The line must read exactly so, with `<host>` and `<name>` made of letters, digits, `.`,
 `_` and `-`; anything else is a text step. A worker step is done only when you tick it with
-`cairn done <n>`: what its agent reports never ticks it.
+`cairn done <host>/<name>`: what its agent reports never ticks it.
 
 Its status comes from Rex program status, which any program can report on its terminal
 (OSC 7501). cairn asks each host about all its workers on the trail at once, running a Lua
@@ -155,6 +175,14 @@ reports again, as after another round of work, does so at a new time. `exited` a
 have none, so each is reported once, and again only if `cairn wait` has since seen the
 session back.
 
+A worker whose `done` or `partial` has been reported has delivered, so its `exited` and
+`gone` are not reported at all, as when its host reboots while its PR waits for review;
+views still show them. That lasts until `cairn wait` sees the session up without a `done`
+report that has a message, as at the start of a follow-up round, whose coordinator clears
+the old report. A `working` state alone doesn't end it, since an agent still works for a
+moment after it reports. A follow-up whose session dies before any wait has seen it is not
+reported.
+
 Reporting an outcome records it on the trail:
 
 - a `done` or `partial` whose message starts with a GitHub PR URL adds that PR, ahead of
@@ -162,8 +190,8 @@ Reporting an outcome records it on the trail:
   about it first);
 - a `blocked` with a message appends the note `<name> asks: <message>`.
 
-Nothing else is recorded, and the worker step is not ticked: `cairn done <n>` once you are
-finished with the worker. cairn only watches; it never sends a worker input, starts one or
+Nothing else is recorded, and the worker step is not ticked: `cairn done <host>/<name>`
+once you are finished with the worker. cairn only watches; it never sends a worker input, starts one or
 ends one.
 
 ## Sessions
@@ -478,7 +506,7 @@ the pane to the session last run there, then the folder.
 ```
 
 - `trail` is `null` for a session without one. `done` counts finished steps; `n` is the
-  number `cairn done` and `cairn link` take.
+  row number `cairn done`, `untick` and `link` take.
 - `via` is how the trail was found: `session` (its own), `pane` (the session the pane
   last ran) or `dir` (the folder, `--dir` or the cwd; see [Folders](#folders)). It is
   left out when `trail` is `null`.

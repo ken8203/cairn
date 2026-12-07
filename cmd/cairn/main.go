@@ -40,8 +40,12 @@ session that joins it. cairn's agent hook records the PRs each session touches.
                              a name starts with a letter or digit
   cairn add <step>...        append steps: owner/repo#n, a PR URL, free text, or
                              "worker <host>/<name>" to follow a Rex session's status
-  cairn link <n> <pr>        turn free-text step n into that PR once it's open
-  cairn done <n>             tick (or untick) free-text or worker step n
+  cairn link <step> <pr>     turn a free-text step into that PR once it's open
+  cairn done <step>          tick a free-text or worker step
+  cairn untick <step>        untick it again
+                             <step>: a row number, a worker's <host>/<name>, or a text
+                             step's whole text. done and untick also take a part only
+                             one text step has; link needs a name that is on one row
   cairn wait [--for <seconds>]   block until a worker on this session's trail has news,
                              and print it as one JSON line; exit 124 after <seconds>
   cairn note <text>          append a note
@@ -187,25 +191,39 @@ func run(app ui.App, args []string) error {
 		if err != nil {
 			return err
 		}
-		n, ok := stepNumber(arg(1))
 		ref := trail.ParseRef(arg(2))
-		if !ok || ref == "" {
-			return errors.New("usage: cairn link <step number> <owner/repo#n | PR URL>")
+		if len(args) != 3 || strings.TrimSpace(arg(1)) == "" || ref == "" {
+			return errors.New("usage: cairn link <step number | name> <owner/repo#n | PR URL>")
 		}
 		if len(app.Cache.Unknown(trail.URL(ref))) > 0 {
 			return fmt.Errorf("%s: no such PR", ref)
 		}
-		return trails.Link(name, n, ref)
-	case "done":
+		row, err := trails.Link(name, arg(1), ref)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("linked step %d: %s -> %s\n", row.N, row.Text, ref)
+	case "done", "untick":
 		name, err := trailOr()
 		if err != nil {
 			return err
 		}
-		n, ok := stepNumber(arg(1))
-		if !ok {
-			return errors.New("usage: cairn done <step number>")
+		if len(args) != 2 || strings.TrimSpace(arg(1)) == "" {
+			return fmt.Errorf("usage: cairn %s <step number | name>", arg(0))
 		}
-		return trails.Tick(name, n)
+		ticked, state := true, "ticked"
+		if arg(0) == "untick" {
+			ticked, state = false, "unticked"
+		}
+		row, changed, err := trails.SetTicked(name, arg(1), ticked)
+		if err != nil {
+			return err
+		}
+		if changed {
+			fmt.Printf("%s step %d: %s\n", state, row.N, row.Text)
+		} else {
+			fmt.Printf("step %d was already %s: %s\n", row.N, state, row.Text)
+		}
 	case "wait":
 		name, err := trailOr()
 		if err != nil {
@@ -428,7 +446,7 @@ func waitLimit(args []string) (time.Duration, error) {
 		return 0, nil
 	}
 	if len(args) == 2 && args[0] == "--for" {
-		if n, ok := stepNumber(args[1]); ok && n > 0 {
+		if n, ok := number(args[1]); ok && n > 0 {
 			return time.Duration(n) * time.Second, nil
 		}
 	}
@@ -568,14 +586,10 @@ func spawn(args ...string) error {
 	return cmd.Process.Release()
 }
 
-func stepNumber(s string) (int, bool) {
-	if !isNumber(s) {
+func number(s string) (int, bool) {
+	if strings.Trim(s, "0123456789") != "" {
 		return 0, false
 	}
 	n, err := strconv.Atoi(s)
 	return n, err == nil
-}
-
-func isNumber(s string) bool {
-	return s != "" && strings.Trim(s, "0123456789") == ""
 }
