@@ -279,6 +279,25 @@ func TestCLIErrors(t *testing.T) {
 	}
 }
 
+func TestDoneAfterRowsShift(t *testing.T) {
+	app := testApp(t, nil)
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "s1")
+	writeTrail(t, app, "t", "# t\n\n- [ ] enable the flag\n- [x] worker devbox/old\n- [ ] release\n\n## Notes\n")
+	if err := run(app, []string{"use", "t"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Sessions.Trails.Add("t", true, "acme/api#12"); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(app, []string{"done", "3"}); err != nil {
+		t.Fatal(err)
+	}
+	want := "# t\n\n- [ ] acme/api#12\n- [ ] enable the flag\n- [x] worker devbox/old\n- [ ] release\n\n## Notes\n"
+	if got := readTrail(t, app, "t"); got != want {
+		t.Errorf("a number read before the PR arrived changed:\n%s", got)
+	}
+}
+
 func TestStatuslineKeepsPanePointer(t *testing.T) {
 	app := testApp(t, nil)
 	app.Sessions.NotePane("s2", "rex-p1")
