@@ -257,7 +257,16 @@ func createMailbox(b Box) (struct{}, error) {
 	} else if err != nil {
 		return struct{}{}, err
 	}
+	// git links a worktree to its clone with this file. One that was there before is not
+	// this task's.
+	link := filepath.Join(Worktree(b.Record.Clone, b.Task), ".git")
+	_, before := os.Lstat(link)
 	if err := fill(box, b); err != nil {
+		// A checkout hook fails git after it has made the worktree, which clean can only
+		// find by the record.
+		if _, after := os.Lstat(link); b.Record.Branch != "" && before != nil && after == nil {
+			return struct{}{}, fmt.Errorf("%w; the worktree was made anyway, which `cairn worker clean` with --machine removes", err)
+		}
 		return struct{}{}, errors.Join(err, os.RemoveAll(box))
 	}
 	return struct{}{}, nil

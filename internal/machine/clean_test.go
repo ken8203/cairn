@@ -1,6 +1,8 @@
 package machine
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -342,5 +344,45 @@ func TestHasTask(t *testing.T) {
 	cleaned(t, "fix")
 	if asked() {
 		t.Error("a cleaned task still counts")
+	}
+}
+
+func TestKeepsAHalfMadeTask(t *testing.T) {
+	_, clone, _ := clones(t)
+	fakeGH(t)
+	base := run(t, clone, "rev-parse", "HEAD")
+	run(t, clone, "update-ref", baseRef("fix"), base)
+	hook := filepath.Join(clone, ".git", "hooks", "post-checkout")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho 'git-lfs: not found' >&2\nexit 2\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	box := Box{Root: "~/code", Task: "fix", Record: Record{Clone: clone, Branch: "feat/fix", Base: base}}
+	err := op("mailbox", box, &struct{}{})
+	if err == nil || !strings.Contains(err.Error(), "git-lfs: not found") || !strings.Contains(err.Error(), "cairn worker clean") {
+		t.Fatalf("mailbox: %v", err)
+	}
+	if got := cleaned(t, "fix"); !slices.Contains(got, "removed the worktree "+clone+".fix") || !slices.Contains(got, "deleted the branch feat/fix") {
+		t.Errorf("clean did %q", got)
+	}
+	if err := os.Remove(hook); err != nil {
+		t.Fatal(err)
+	}
+	run(t, clone, "update-ref", baseRef("fix"), base)
+	if err := op("mailbox", box, &struct{}{}); err != nil {
+		t.Errorf("the same branch again: %v", err)
+	}
+}
+
+func TestLeavesAWorktreeItDidNotMake(t *testing.T) {
+	home, clone, _ := clones(t)
+	fakeGH(t)
+	run(t, clone, "worktree", "add", "-q", "-b", "mine", clone+".fix")
+	run(t, clone, "update-ref", baseRef("fix"), "HEAD")
+	err := op("mailbox", Box{Root: "~/code", Task: "fix", Record: Record{Clone: clone, Branch: "feat/fix"}}, &struct{}{})
+	if err == nil || strings.Contains(err.Error(), "cairn worker clean") {
+		t.Fatalf("mailbox: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(home, "code", "delegate", "fix")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the mailbox stayed, for clean to remove the worktree by: %v", err)
 	}
 }
