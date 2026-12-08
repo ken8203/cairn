@@ -24,6 +24,31 @@ type Mail struct {
 	Record []byte `json:"record"`
 }
 
+type presence struct {
+	Task bool `json:"task"`
+}
+
+// HasTask says whether the machine has a task of that name which clean has not retired.
+func (m Checked) HasTask(task string) (bool, error) {
+	var p presence
+	err := m.run(sshTimeout, "has", taskAt{m.Root, task}, &p)
+	return p.Task, err
+}
+
+func has(t taskAt) (presence, error) {
+	box, err := mailboxDir(t.Root, t.Task)
+	if err != nil {
+		return presence{}, err
+	}
+	switch _, err := os.Stat(box); {
+	case errors.Is(err, fs.ErrNotExist):
+		return presence{}, nil
+	case err != nil:
+		return presence{}, err
+	}
+	return presence{!retired(box)}, nil
+}
+
 type removal struct {
 	Did []string `json:"did"`
 }

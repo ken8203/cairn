@@ -320,3 +320,27 @@ func TestCollect(t *testing.T) {
 		t.Errorf("collect of a linked report: %v", err)
 	}
 }
+
+func TestHasTask(t *testing.T) {
+	home, clone, _ := clones(t)
+	fakeGH(t)
+	asked := func() bool {
+		t.Helper()
+		var p presence
+		if err := op("has", taskAt{"~/code", "fix"}, &p); err != nil {
+			t.Fatal(err)
+		}
+		return p.Task
+	}
+	if asked() {
+		t.Error("a task before its mailbox")
+	}
+	task(t, clone, "fix", "")
+	if !asked() {
+		t.Errorf("no task with its mailbox under %s", home)
+	}
+	cleaned(t, "fix")
+	if asked() {
+		t.Error("a cleaned task still counts")
+	}
+}

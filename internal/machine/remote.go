@@ -50,12 +50,14 @@ func Serve(args []string, r io.Reader, w io.Writer) error {
 		out, err = serve(r, put)
 	case "clear":
 		out, err = serve(r, clearSignal)
+	case "has":
+		out, err = serve(r, has)
 	case "collect":
 		out, err = serve(r, collect)
 	case "clean":
 		out, err = serve(r, clean)
 	default:
-		return errors.New("usage: cairn __machine version | load | prepare | mailbox | put | clear | collect | clean")
+		return errors.New("usage: cairn __machine version | load | prepare | mailbox | put | clear | has | collect | clean")
 	}
 	if err != nil {
 		return err
