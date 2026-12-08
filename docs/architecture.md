@@ -13,7 +13,8 @@ internal/worker      worker status: the 15-second cache of what hosts say of wor
                      `cairn wait`'s outcomes
 internal/machine     config.toml's machines and pools, their load, picking one, `__machine`,
                      the mailbox and the signal a worker reports with
-internal/dispatch    `cairn worker`: starting a worker on a machine and giving it turns
+internal/dispatch    `cairn worker`: starting a worker on a machine, giving it turns,
+                     collecting its work and cleaning it
 internal/session     agent and pane ids, session files, pane pointers, auto-created trails, folder lookup
 internal/hook        agent hook payloads, and what a Bash command touched to record
 internal/host        the terminal cairn runs in: pane keys, labels, pane titles, the panel

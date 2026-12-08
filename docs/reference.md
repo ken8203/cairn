@@ -201,8 +201,8 @@ Reporting an outcome records it on the trail:
 - a `blocked` with a message appends the note `<name> asks: <message>`.
 
 Nothing else is recorded, and the worker step is not ticked: `cairn done <host>/<name>`
-once you are finished with the worker. `cairn wait` only watches; it never sends a worker
-input, starts one or ends one.
+once you are finished with the worker, or [`cairn worker clean`](#cleaning) to end it too.
+`cairn wait` only watches; it never sends a worker input, starts one or ends one.
 
 ## Machines
 
@@ -288,11 +288,12 @@ Every `[[machines]]` entry counts as `running`. cairn asks all the running machi
   counts it.
 
 `cairn __machine <op>` is cairn talking to cairn, one JSON line an op: `version` prints
-`{"protocol":2}` and `load` prints `{"os","cpus","load1","mem_used","mem_total"}`. cairn
+`{"protocol":3}` and `load` prints `{"os","cpus","load1","mem_used","mem_total"}`. cairn
 asks for the version first. When the machine's is older it reports
 `upgrade cairn on <machine>`, and when it is newer, `upgrade cairn here`. The ops
-[`cairn worker`](#dispatching-workers) uses, `prepare`, `mailbox`, `put` and `clear`, read
-their input as JSON on stdin, so nothing you give it passes through the machine's shell.
+[`cairn worker`](#dispatching-workers) uses, `prepare`, `mailbox`, `put`, `clear`, `has`,
+`collect` and `clean`, read their input as JSON on stdin, so nothing you give it passes
+through the machine's shell.
 
 ### Output
 
@@ -326,9 +327,9 @@ Fields may be added; existing ones keep their meaning.
 
 ## Dispatching workers
 
-`cairn worker` starts an agent on one of your [machines](#machines) and gives it turns. The
-worker is a Rex session on the machine's server, named after its task, and a
-[worker step](#workers) on the trail.
+`cairn worker` starts an agent on one of your [machines](#machines), gives it turns, brings
+its work home and ends it. The worker is a Rex session on the machine's server, named after
+its task, and a [worker step](#workers) on the trail.
 
 ```
 cairn worker start <task> --brief <dir> --model <m> --effort <e> [--machine auto|<name>]
@@ -336,12 +337,16 @@ cairn worker start <task> --brief <dir> --model <m> --effort <e> [--machine auto
 cairn worker read <task> [--machine <name>]
 cairn worker followup <task> <review-N.md> [--machine <name>]
 cairn worker reply <task> <text> [--machine <name>]
+cairn worker collect <task> <local-dir> [--machine <name>]
+cairn worker clean <task> [--machine <name>]
 cairn worker signal done|partial|blocked <message>
 ```
 
 A machine needs cairn, Rex, git, and the agent on the `PATH` of a login shell. For a task in
 a repo it also needs a main clone of it, which cairn never makes, whose `origin` it can
 fetch without a prompt. For Claude Code that clone must be trusted: run `claude` there once.
+For [`clean`](#cleaning) to delete merged branches, `gh` must be logged in there and on the
+`PATH` that ssh gives a command.
 
 ### The agent's command
 
@@ -375,6 +380,8 @@ the task's `brief.md` on the machine.
     review-<n>.md        each followup
     REPORT.md            written by the worker, when its brief asks for one
     .task.json           {"repo","clone","branch","base","kind","model","effort","cwd"}
+    .cleaned             left by clean, which frees the task's name
+  delegate/<task>.<time>/  a cleaned mailbox, moved here when its name was used again
 ```
 
 `refs/delegate/<task>` in the clone marks the commit a task's branch started from. In
@@ -385,7 +392,8 @@ has no use for are empty.
 
 `<task>` matches `[a-z][a-z0-9_-]{0,31}`. cairn refuses one the trail already has a worker
 for, ticked or not, or the machine already has a mailbox or a Rex session for: Rex would let
-a second session take the name, and `cairn wait` couldn't tell them apart.
+a second session take the name, and `cairn wait` couldn't tell them apart. A mailbox that
+[`clean`](#cleaning) is done with doesn't count.
 
 | Option | Meaning |
 | --- | --- |
@@ -415,16 +423,19 @@ Rex program status, and prints:
 
 A worker that stays silent, as one held at a trust prompt, or that exits, is an error; it is
 on the trail by then, and `cairn worker read` shows why. A start that fails earlier adds
-nothing to the trail. If Rex itself can't start the session, the mailbox, and the worktree
-and branch of a `--branch` task, are left on the machine, and the error says to remove them.
-A session that is there although Rex reported an error counts as started.
+nothing to the trail. If git makes the worktree and still fails, as when a `post-checkout`
+hook can't run, or Rex can't start the session, the mailbox, and the worktree and branch of
+a `--branch` task, are left on the machine, and the error says to run
+[`cairn worker clean`](#cleaning) with `--machine`, which removes the worktree and branch so
+the same start can run again. A session that is there although Rex reported an error counts
+as started.
 
 ### Reading and answering
 
-These find the task's machine on its worker step of the session's own trail, an unticked
-one first; `--machine` names it instead.
+These, `collect` and `clean` find the task's machine on its worker step of the session's
+own trail, an unticked one first; `--machine` names it instead.
 
-- `read` prints the last 120 lines of the worker's screen.
+- `read` prints the last 120 lines of the worker's screen, also of one that has exited.
 - `followup` copies a file named `review-<n>.md` into the mailbox and submits `Read <path>
   and address it. Update REPORT.md, then signal again.`
 - `reply` submits your text, and notes `<task> answered: <its first line>`, up to 200
@@ -432,7 +443,65 @@ one first; `--machine` names it instead.
 
 `followup` and `reply` first clear the worker's last signal, so the next one is this
 round's. They wait up to 30 seconds for the agent's next report, and print its state, as
-`{"status":"working"}`. A worker that has exited or whose session is gone is an error.
+`{"status":"working"}`. A worker that has exited is an error to these two, and one whose
+session is gone to all three: `no worker <task> on <machine>`.
+
+### Collecting
+
+`collect` copies `REPORT.md` and `.task.json` from the mailbox into `<local-dir>`, which it
+makes, over whatever has those names there. For a task with a branch it then fetches the
+branch from the machine's clone into `refs/remotes/<machine>/<branch>` of the recorded
+`repo`, without tags, and prints the commits and the diffstat since the task's base:
+
+```
+branch: refs/remotes/devbox/checkout-ios (base 5d0c1e6a9b2f47d38c1a0e5b7f9d2c4a6e8b1f03)
+3f2a1c9 fix(checkout): keep the cart on retry
+ ios/Checkout.swift | 12 ++++++++----
+ 1 file changed, 8 insertions(+), 4 deletions(-)
+report: ./checkout-ios/REPORT.md
+```
+
+A task without a branch prints only the `report:` line. A mailbox with no `REPORT.md` is an
+error naming it, as is a `repo` that isn't on this computer. The worker can write its
+record, so a record whose branch or base is no such thing to git is an error too.
+
+### Cleaning
+
+`clean` retires a worker, printing a line for each part, done or with nothing to do:
+
+```
+ticked devbox/checkout-ios on checkout-v2
+ended Rex session session:01a2… on devbox
+removed the worktree /home/me/code/api.checkout-ios
+deleted the branch checkout-ios
+removed refs/delegate/checkout-ios
+kept the mailbox /home/me/code/delegate/checkout-ios
+cleaned checkout-ios
+```
+
+1. It ticks the task's worker step on the session's trail, before ending the worker, so a
+   running `cairn wait` doesn't report it `gone`. A task with no unticked step there, as
+   after a start that failed, leaves the trail as it is.
+2. It ends every Rex session on the machine labelled `<task>`, if the machine has a task
+   of that name not yet cleaned. Otherwise it leaves them, as one can be your own.
+3. It removes the worktree `<clone>.<task>` and `refs/delegate/<task>`. Some worktrees
+   stop it with an error, after the worker has ended: one with changes or untracked files,
+   one on no branch with commits no ref has, and one with submodules checked out, which git
+   won't remove. Sort it out on the machine and run it again.
+4. It deletes the branch when its tip is still the task's base, so nothing was committed
+   on it. It also deletes one when `gh`, run in the clone, finds a merged PR for it whose
+   head is in the clone's own repo, the branch's last commit isn't newer than the merge,
+   and the commit was pushed: it is that PR's head, or a remote-tracking branch has it.
+   Otherwise it says why the branch stays: no merged PR, commits since, commits never
+   pushed or `gh` failing. A worktree on another branch than the task's record names keeps
+   its branch whatever is on it.
+
+It keeps the main clone and the mailbox, report and all. The task's name is free again, and
+the next task to take it moves the old mailbox to `delegate/<task>.<time>`. A trail still
+takes a name once: start it again from a session on another trail. Run `clean` again after
+sorting out what stopped it. It acts on whatever task holds the name now, so from the old
+trail it would end the new one. A branch it kept stays, as only the worktree tied it to the
+task.
 
 ### Signalling
 
