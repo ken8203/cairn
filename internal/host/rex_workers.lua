@@ -14,7 +14,13 @@ for _, s in ipairs(assert(rex.call("session.list")).sessions) do
     local found = sessions[label] or {}
     sessions[label] = found
     -- `rex do --all` is attached to no session, which the calls below need.
-    if rex.call("session.attach", { session_id = s.session_id }) then
+    local attached = rex.call("session.attach", { session_id = s.session_id })
+    if attached then
+      -- A session with no window has no list of them.
+      for _, w in ipairs(attached.view.windows or {}) do
+        found.windows = found.windows or {}
+        table.insert(found.windows, { label = w.label, focused_block_id = w.focused_block_id })
+      end
       local list = rex.call("session.list_blocks", { session_id = s.session_id })
       for _, b in ipairs(list and list.blocks or {}) do
         if b.creator_name == T then
@@ -22,7 +28,8 @@ for _, s in ipairs(assert(rex.call("session.list")).sessions) do
           local process = rex.block.call(T, "process", at)
           local status = process and rex.block.call(T, "program_status", at)
           if status then
-            local block = { running = process.child ~= nil }
+            local block = { session_id = s.session_id, block_id = b.block_id, running = process.child ~= nil }
+            if process.child then block.pid = process.child.pid end
             local processes = {}
             local function add(p)
               if p then table.insert(processes, { pid = p.pid, name = p.name }) end

@@ -30,15 +30,28 @@ type WorkerReport struct {
 }
 
 type rexSession struct {
-	Blocks []struct {
-		Running   bool        `json:"running"`
-		Processes []rexOwner  `json:"processes"`
-		Records   []rexRecord `json:"records"`
-	} `json:"blocks"`
+	Windows []rexWindowView `json:"windows"`
+	Blocks  []rexTerminal   `json:"blocks"`
+}
+
+type rexWindowView struct {
+	Label   string `json:"label"`
+	Focused string `json:"focused_block_id"`
+}
+
+type rexTerminal struct {
+	Session string `json:"session_id"`
+	Block   string `json:"block_id"`
+	Running bool   `json:"running"`
+	// PID is of the program the terminal was started with.
+	PID       int         `json:"pid"`
+	Processes []rexOwner  `json:"processes"`
+	Records   []rexRecord `json:"records"`
 }
 
 type rexRecord struct {
 	WorkerReport
+	App string `json:"app"`
 	// Owner is the terminal's foreground process when the report arrived, nil if Rex
 	// couldn't tell. Rex says to compare the name too, since pids are reused.
 	Owner *rexOwner `json:"owner"`
@@ -53,11 +66,7 @@ type rexOwner struct {
 var rexRank = map[string]int{"blocked": 4, "error": 3, "working": 2, "done": 1}
 
 func RexWorkers(server string, names []string) (map[string]WorkerStatus, error) {
-	args, err := json.Marshal(map[string][]string{"names": names})
-	if err != nil {
-		return nil, err
-	}
-	sessions, err := rexSessions(server, "--args", string(args))
+	sessions, err := rexSessions(server, names...)
 	if err != nil {
 		return nil, err
 	}
@@ -101,8 +110,17 @@ func RexAgents(server string) (total, busy int, err error) {
 	return total, busy, nil
 }
 
-func rexSessions(server string, args ...string) (map[string]rexSession, error) {
-	out, err := cli(rexWorkersLua, rexBin(), append([]string{"-S", server, "do", "-", "--all"}, args...)...)
+// rexSessions asks about the sessions with these labels, or about every one.
+func rexSessions(server string, names ...string) (map[string]rexSession, error) {
+	args := []string{"do", "-", "--all"}
+	if len(names) > 0 {
+		b, err := json.Marshal(map[string][]string{"names": names})
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, "--args", string(b))
+	}
+	out, err := rexOn(server, rexWorkersLua, args...)
 	if err != nil {
 		return nil, err
 	}
