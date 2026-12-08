@@ -114,7 +114,21 @@ func (m Machine) run(timeout time.Duration, op string, in, out any) error {
 			return err
 		}
 	}
-	b, err := output(timeout, "", stdin, "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", m.SSH, "--", m.Cairn, "__machine", op)
+	b, err := output(timeout, "", stdin, "ssh", m.sshArgs(op)...)
+	if err == nil {
+		err = json.Unmarshal(b, out)
+	}
+	if err != nil {
+		return m.failure(op, err)
+	}
+	return nil
+}
+
+func (m Machine) sshArgs(op string) []string {
+	return []string{"-o", "BatchMode=yes", "-o", "ConnectTimeout=10", m.SSH, "--", m.Cairn, "__machine", op}
+}
+
+func (m Machine) failure(op string, err error) error {
 	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		switch {
 		case exit.ExitCode() == exitSSH:
@@ -125,40 +139,48 @@ func (m Machine) run(timeout time.Duration, op string, in, out any) error {
 			return fmt.Errorf("upgrade cairn on %s", m.Name)
 		}
 	}
-	if err == nil {
-		err = json.Unmarshal(b, out)
+	return fmt.Errorf("cairn __machine %s on %s: %w", op, m.Name, err)
+}
+
+func command(ctx context.Context, dir, name string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
+	// Nobody is there to answer git's password prompt.
+	cmd.Env = append(cmd.Environ(), "GIT_TERMINAL_PROMPT=0")
+	// A child of sh or ssh can outlive it and hold the pipes open.
+	cmd.WaitDelay = time.Second
+	return cmd
+}
+
+// commandError is nil for a command that succeeded, and else puts the last line it wrote
+// to stderr before its error.
+func commandError(err error, stderr string) error {
+	// exec reports ErrWaitDelay only for a command that exited successfully.
+	if err == nil || errors.Is(err, exec.ErrWaitDelay) {
+		return nil
 	}
-	if err != nil {
-		return fmt.Errorf("cairn __machine %s on %s: %w", op, m.Name, err)
+	last := strings.TrimSpace(stderr)
+	if _, l, ok := strings.CutLast(last, "\n"); ok {
+		last = l
 	}
-	return nil
+	if last == "" {
+		return err
+	}
+	return fmt.Errorf("%s (%w)", last, err)
 }
 
 func output(timeout time.Duration, dir string, stdin []byte, name string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Dir = dir
+	cmd := command(ctx, dir, name, args...)
 	cmd.Stdin = bytes.NewReader(stdin)
-	// Nobody is there to answer git's password prompt.
-	cmd.Env = append(cmd.Environ(), "GIT_TERMINAL_PROMPT=0")
-	// A child of sh or ssh can outlive it and hold the pipes open.
-	cmd.WaitDelay = time.Second
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if ctx.Err() != nil {
 		return nil, fmt.Errorf("no answer within %s", timeout)
 	}
-	// exec reports ErrWaitDelay only for a command that exited successfully.
-	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
-		said := strings.TrimSpace(stderr.String())
-		if _, last, ok := strings.CutLast(said, "\n"); ok {
-			said = last
-		}
-		if said != "" {
-			err = fmt.Errorf("%s (%w)", said, err)
-		}
+	if err := commandError(err, stderr.String()); err != nil {
 		return nil, err
 	}
 	return out, nil
