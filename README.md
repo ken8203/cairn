@@ -86,6 +86,7 @@ cairn wait             block until a worker on the trail has news, printed as JS
 cairn note <text>      append a note
 cairn machines         your other machines: up or not, load, busy agents
 cairn worker start     hand a task to an agent on one of them
+cairn worker clean     end it and remove its worktree
 cairn panel            show or hide the trail beside this pane
 ```
 
@@ -116,7 +117,9 @@ cairn worker start fix-login --brief ./brief --model opus --effort high --repo .
 ```
 
 The worker joins the trail, `cairn wait` says when it is done or has a question, and
-`cairn worker reply` answers it ([dispatching workers](docs/reference.md#dispatching-workers)).
+`cairn worker reply` answers it. `cairn worker collect fix-login ./out` brings its report
+and branch home, and `cairn worker clean fix-login` retires it
+([dispatching workers](docs/reference.md#dispatching-workers)).
 
 ## Panel
 

@@ -1,6 +1,8 @@
 package host
 
 import (
+	json "encoding/json/v2"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -28,11 +30,35 @@ func rexOn(server, stdin string, args ...string) ([]byte, error) {
 	return command(env, stdin, "rex "+args[0]+" on "+server, rexBin(), append([]string{"-S", server}, args...)...)
 }
 
-// RexHas reports whether a session has the label. Rex lets another take a label in use.
-func RexHas(server, label string) (bool, error) {
-	sessions, err := rexSessions(server, label)
-	_, ok := sessions[label]
-	return ok, err
+// RexIDs are the ids of the sessions with the label. Rex lets several share one.
+func RexIDs(server, label string) ([]string, error) {
+	out, err := rexOn(server, "", "ls", "--json")
+	if err != nil {
+		return nil, err
+	}
+	var res struct {
+		Sessions []struct {
+			ID    string `json:"session_id"`
+			Label string `json:"label"`
+		} `json:"sessions"`
+	}
+	if err := json.Unmarshal(out, &res); err != nil {
+		return nil, fmt.Errorf("rex ls on %s: %w", server, err)
+	}
+	var ids []string
+	for _, s := range res.Sessions {
+		if s.Label == label {
+			ids = append(ids, s.ID)
+		}
+	}
+	return ids, nil
+}
+
+// RexKill ends sessions and every program in them. By id, since `rex kill` calls a label
+// that is on several sessions ambiguous.
+func RexKill(server string, ids []string) error {
+	_, err := rexOn(server, "", append([]string{"kill"}, ids...)...)
+	return err
 }
 
 // RexNew starts a session whose one terminal runs command, and keeps it open after the

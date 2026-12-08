@@ -20,6 +20,8 @@ const workerUsage = `usage:
   cairn worker read <task> [--machine <name>]
   cairn worker followup <task> <review-N.md> [--machine <name>]
   cairn worker reply <task> <text> [--machine <name>]
+  cairn worker collect <task> <local-dir> [--machine <name>]
+  cairn worker clean <task> [--machine <name>]
   cairn worker signal done|partial|blocked <message>`
 
 func configFile(home string) string { return filepath.Join(home, "config.toml") }
@@ -38,11 +40,12 @@ func dispatcher(app ui.App) (dispatch.Dispatcher, error) {
 		Servers: rexServers(app.Sessions.Dir),
 		Trails:  app.Sessions.Trails,
 		Rex: dispatch.Rex{
-			Agents:  host.RexAgents,
-			Has:     host.RexHas,
-			New:     host.RexNew,
-			Send:    host.RexSend,
-			Capture: host.RexCapture,
+			Agents:   host.RexAgents,
+			Sessions: host.RexIDs,
+			Kill:     host.RexKill,
+			New:      host.RexNew,
+			Send:     host.RexSend,
+			Capture:  host.RexCapture,
 			Agent: func(server, session string) (dispatch.Agent, bool, error) {
 				a, found, err := host.RexWorkerAgent(server, session, machine.SignalApp)
 				return dispatch.Agent(a), found, err
@@ -65,7 +68,7 @@ func workerCmd(app ui.App, args []string, session func() (string, error)) error 
 		}
 		return machine.Signal(args[0], args[1])
 	}
-	positional := map[string]int{"start": 1, "read": 1, "followup": 2, "reply": 2}[verb]
+	positional := map[string]int{"start": 1, "read": 1, "followup": 2, "reply": 2, "collect": 2, "clean": 1}[verb]
 	if positional == 0 || len(args) < positional {
 		return usage
 	}
@@ -127,6 +130,10 @@ func workerCmd(app ui.App, args []string, session func() (string, error)) error 
 	}
 	var status string
 	switch verb {
+	case "collect":
+		return d.Collect(on, task, args[1], os.Stdout)
+	case "clean":
+		return d.Clean(on, task, current, os.Stdout)
 	case "read":
 		screen, err := d.Read(on, task)
 		if err != nil {

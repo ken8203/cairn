@@ -17,7 +17,15 @@ import (
 
 // A task's mailbox is <root>/delegate/<task> on its machine: the brief and reviews going
 // out, the report coming back, and .task.json. A task on a branch also has the worktree
-// <clone>.<task>, whose branch starts at refs/delegate/<task> in the clone.
+// <clone>.<task>, whose branch starts at refs/delegate/<task> in the clone. `clean` marks
+// the mailbox .cleaned; the next task of that name moves it to <task>.<time>.
+
+const (
+	// ReportFile is the worker's to write, the others cairn's.
+	ReportFile  = "REPORT.md"
+	RecordFile  = ".task.json"
+	cleanedFile = ".cleaned"
+)
 
 var taskPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 
@@ -32,7 +40,7 @@ func baseRef(task string) string { return "refs/delegate/" + task }
 
 func Worktree(clone, task string) string { return clone + "." + task }
 
-// Record is a task's .task.json.
+// Record is a task's .task.json, which its worker can write too.
 type Record struct {
 	Repo   string `json:"repo"`
 	Clone  string `json:"clone"`
@@ -109,15 +117,19 @@ func (m Checked) ClearSignal(pid int) error {
 
 // PushBase sends a commit of the local repo to a clone on the machine as the task's base.
 func (m Machine) PushBase(repo, clone, commit, task string) error {
-	to := m.SSH + ":" + clone
-	if strings.HasPrefix(m.SSH, "ssh://") {
-		to = strings.TrimSuffix(m.SSH, "/") + clone
-	}
-	_, err := output(gitTimeout, nil, "git", "-C", repo, "push", "-q", "--no-verify", to, "+"+commit+":"+baseRef(task))
+	_, err := output(gitTimeout, "", nil, "git", "-C", repo, "push", "-q", "--no-verify", m.URL(clone), "+"+commit+":"+baseRef(task))
 	if err != nil {
 		return fmt.Errorf("git push to %s: %w", m.Name, err)
 	}
 	return nil
+}
+
+// URL is the git address of a repo at an absolute path on the machine.
+func (m Machine) URL(repo string) string {
+	if strings.HasPrefix(m.SSH, "ssh://") {
+		return strings.TrimSuffix(m.SSH, "/") + repo
+	}
+	return m.SSH + ":" + repo
 }
 
 func expand(p string) (string, error) {
@@ -149,14 +161,26 @@ func exists(box string) error {
 	return fmt.Errorf("mailbox %s already exists", box)
 }
 
-// Git is the trimmed stdout of git run in dir. It gets less time than a coordinator waits
-// for an op, so the machine's own error gets back.
+// retired reports whether `clean` is done with a mailbox, which frees its task's name.
+func retired(box string) bool {
+	_, err := os.Lstat(filepath.Join(box, cleanedFile))
+	return err == nil
+}
+
+// Git is the trimmed stdout of git run in dir.
 func Git(dir string, args ...string) (string, error) {
-	out, err := output(gitTimeout-time.Minute, nil, "git", append([]string{"-C", dir}, args...)...)
+	out, err := GitOutput(dir, args...)
+	return strings.TrimSpace(out), err
+}
+
+// GitOutput is git's stdout as it is. git gets less time than a coordinator waits for an
+// op, so the machine's own error gets back.
+func GitOutput(dir string, args ...string) (string, error) {
+	out, err := output(gitTimeout-time.Minute, "", nil, "git", append([]string{"-C", dir}, args...)...)
 	if err != nil {
 		return "", fmt.Errorf("git %s in %s: %w", args[0], dir, err)
 	}
-	return strings.TrimSpace(string(out)), nil
+	return string(out), nil
 }
 
 func prepare(p Plan) (Places, error) {
@@ -164,7 +188,7 @@ func prepare(p Plan) (Places, error) {
 	if err != nil {
 		return Places{}, err
 	}
-	if _, err := os.Lstat(box); err == nil {
+	if _, err := os.Lstat(box); err == nil && !retired(box) {
 		return Places{}, exists(box)
 	}
 	places := Places{Mailbox: box}
@@ -222,12 +246,27 @@ func createMailbox(b Box) (struct{}, error) {
 	if err := os.MkdirAll(filepath.Dir(box), 0o755); err != nil {
 		return struct{}{}, err
 	}
+	// Kept under a name with a dot, which no task can have.
+	if retired(box) {
+		if err := os.Rename(box, box+"."+time.Now().UTC().Format("20060102T150405.000")); err != nil {
+			return struct{}{}, err
+		}
+	}
 	if err := os.Mkdir(box, 0o755); errors.Is(err, fs.ErrExist) {
 		return struct{}{}, exists(box)
 	} else if err != nil {
 		return struct{}{}, err
 	}
+	// git links a worktree to its clone with this file. One that was there before is not
+	// this task's.
+	link := filepath.Join(Worktree(b.Record.Clone, b.Task), ".git")
+	_, before := os.Lstat(link)
 	if err := fill(box, b); err != nil {
+		// A checkout hook fails git after it has made the worktree, which clean can only
+		// find by the record.
+		if _, after := os.Lstat(link); b.Record.Branch != "" && before != nil && after == nil {
+			return struct{}{}, fmt.Errorf("%w; the worktree was made anyway, which `cairn worker clean` with --machine removes", err)
+		}
 		return struct{}{}, errors.Join(err, os.RemoveAll(box))
 	}
 	return struct{}{}, nil
@@ -238,7 +277,7 @@ func fill(box string, b Box) error {
 	if err != nil {
 		return err
 	}
-	for _, f := range append(b.Files, File{Name: ".task.json", Mode: 0o644, Data: append(record, '\n')}) {
+	for _, f := range append(b.Files, File{Name: RecordFile, Mode: 0o644, Data: append(record, '\n')}) {
 		if err := write(box, f); err != nil {
 			return err
 		}

@@ -39,8 +39,10 @@ var (
 
 type Rex struct {
 	Agents func(server string) (total, busy int, err error)
-	Has    func(server, session string) (bool, error)
-	New    func(server, session, cwd string, command []string) error
+	// Sessions are the ids of the sessions labelled so.
+	Sessions func(server, label string) ([]string, error)
+	Kill     func(server string, ids []string) error
+	New      func(server, session, cwd string, command []string) error
 	// Agent is the worker's terminal in that session, its state from any report but the
 	// worker's signal.
 	Agent   func(server, session string) (Agent, bool, error)
@@ -141,12 +143,8 @@ func (d Dispatcher) Start(j Job, current string, bind func(trail string) error) 
 	command = slices.Concat(m.Wrap, command, []string{d.Config.Prompt(path.Join(places.Mailbox, briefFile))})
 	if err := d.Rex.New(m.Rex, j.Task, cwd, command); err != nil {
 		// The answer can be lost after the server has started the session.
-		if there, _ := d.Rex.Has(m.Rex, j.Task); !there {
-			left := places.Mailbox
-			if j.Branch != "" {
-				left += ", the worktree " + cwd + " and the branch " + j.Branch
-			}
-			return Started{}, fmt.Errorf("%w; check that %s has no Rex session %s, then remove %s there before starting it again", err, m.Name, j.Task, left)
+		if ids, _ := d.Rex.Sessions(m.Rex, j.Task); len(ids) == 0 {
+			return Started{}, fmt.Errorf("%w; run `cairn worker clean %s --machine %s`, then start it again", err, j.Task, m.Name)
 		}
 	}
 
@@ -174,6 +172,9 @@ func (d Dispatcher) Read(host, task string) (string, error) {
 	}
 	screen, err := d.Rex.Capture(m.Rex, task)
 	if err != nil {
+		if ids, listErr := d.Rex.Sessions(m.Rex, task); listErr == nil && len(ids) == 0 {
+			return "", noWorker(task, m.Name)
+		}
 		return "", err
 	}
 	lines := strings.Split(strings.TrimRight(screen, "\n"), "\n")
@@ -324,13 +325,13 @@ func (d Dispatcher) pick(name, task string) (machine.Checked, error) {
 // free fails before anything is made on the machine, when its Rex doesn't answer or has a
 // session labelled task, which `cairn wait` couldn't tell from the new one.
 func (d Dispatcher) free(m machine.Machine, task string) error {
-	taken, err := d.Rex.Has(m.Rex, task)
+	taken, err := d.Rex.Sessions(m.Rex, task)
 	switch {
 	case err != nil && m.Wake != "":
 		return fmt.Errorf("Rex on %s is unreachable; wake it with `%s`", m.Name, m.Wake)
 	case err != nil:
 		return fmt.Errorf("Rex on %s is unreachable: %w", m.Name, err)
-	case taken:
+	case len(taken) > 0:
 		return fmt.Errorf("Rex on %s already has a session %s; kill it or pick another task name", m.Name, task)
 	}
 	return nil
@@ -357,11 +358,15 @@ func (d Dispatcher) running(m machine.Checked, task string) (Agent, error) {
 	case err != nil:
 		return agent, err
 	case !found:
-		return agent, fmt.Errorf("no worker %s on %s", task, m.Name)
+		return agent, noWorker(task, m.Name)
 	case agent.PID == 0:
 		return agent, exited(task)
 	}
 	return agent, nil
+}
+
+func noWorker(task, host string) error {
+	return fmt.Errorf("no worker %s on %s", task, host)
 }
 
 func exited(task string) error {

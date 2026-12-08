@@ -38,29 +38,38 @@ type fixture struct {
 	dir    string
 	agents []Agent
 	calls  []string
-	// taken says Rex has a session of the task's name, and starts that New makes one even
-	// when it fails.
-	taken, starts bool
-	newErr        error
-	down          string
-	screen        string
+	// sessions are the ids of those labelled with the task, and starts says New makes one
+	// even when it fails.
+	sessions   []string
+	starts     bool
+	newErr     error
+	down       string
+	screen     string
+	captureErr error
+	onKill     func()
 }
 
 func newFixture(t *testing.T, config string) *fixture {
 	t.Helper()
 	dir := t.TempDir()
-	// ssh -o BatchMode=yes -o ConnectTimeout=10 <destination> -- <cairn> __machine <op>
+	// ssh -o BatchMode=yes -o ConnectTimeout=10 <destination> -- <cairn> __machine <op>,
+	// or git's own call for a fetch.
 	ssh := `#!/bin/sh
 dir=${0%/*}
+for last; do :; done
+case $last in git-upload-pack*) exec sh -c "$last" ;; esac
 echo "$5 $9" >> "$dir/ssh.log"
 cat > "$dir/$9.in"
 case "$5 $9" in
 'old version') echo '{"protocol":1}' ;;
-*' version') echo '{"protocol":2}' ;;
+*' version') echo '{"protocol":3}' ;;
 *' load') echo '{"cpus":4,"load1":1}' ;;
 *' prepare') cat "$dir/places" 2>/dev/null || echo '{"mailbox":"/m/code/delegate/fix"}' ;;
 *' put') echo '{"path":"/m/code/delegate/fix/review-2.md"}' ;;
 *' mailbox' | *' clear') echo '{}' ;;
+*' has') cat "$dir/has" 2>/dev/null || echo '{"task":true}' ;;
+*' collect') cat "$dir/mail" 2>/dev/null || { echo 'cairn: no REPORT.md in /m/code/delegate/fix' >&2; exit 1; } ;;
+*' clean') echo '{"did":["removed the worktree /m/code/api.fix","kept the branch \\u001b[2Jfeat: no merged PR"]}' ;;
 *) exit 255 ;;
 esac
 `
@@ -81,15 +90,24 @@ esac
 		Poll:    time.Millisecond,
 		Rex: Rex{
 			Agents: func(string) (int, int, error) { return 0, 0, nil },
-			Has: func(server, _ string) (bool, error) {
+			Sessions: func(server, _ string) ([]string, error) {
 				if server == f.down {
-					return false, errors.New("no server")
+					return nil, errors.New("no server")
 				}
-				return f.taken, nil
+				return f.sessions, nil
+			},
+			Kill: func(server string, ids []string) error {
+				f.calls = append(f.calls, fmt.Sprintf("kill %s %q", server, ids))
+				if f.onKill != nil {
+					f.onKill()
+				}
+				return nil
 			},
 			New: func(server, session, cwd string, command []string) error {
 				f.calls = append(f.calls, fmt.Sprintf("new %s %s %s %q", server, session, cwd, command))
-				f.taken = f.starts
+				if f.starts {
+					f.sessions = []string{"session:s1"}
+				}
 				return f.newErr
 			},
 			Agent: func(server, session string) (Agent, bool, error) {
@@ -106,7 +124,7 @@ esac
 				f.calls = append(f.calls, strings.Join([]string{"send", server, session, block, text}, " "))
 				return nil
 			},
-			Capture: func(server, session string) (string, error) { return f.screen, nil },
+			Capture: func(server, session string) (string, error) { return f.screen, f.captureErr },
 		},
 	}
 	return f
@@ -143,6 +161,18 @@ name = "devbox"
 rex = "devbox-rex"
 wrap = ["nice", "-n", "5"]
 `
+
+func TestReadGone(t *testing.T) {
+	f := newFixture(t, devbox)
+	f.captureErr = errors.New("rex capture on devbox-rex: session not found")
+	if _, err := f.Read("devbox", "fix"); err == nil || err.Error() != "no worker fix on devbox" {
+		t.Errorf("read of a gone session: %v", err)
+	}
+	f.sessions = []string{"session:s1", "session:s2"}
+	if _, err := f.Read("devbox", "fix"); !errors.Is(err, f.captureErr) {
+		t.Errorf("read of a session Rex can't capture: %v", err)
+	}
+}
 
 func TestStartRefuses(t *testing.T) {
 	f := newFixture(t, devbox)
@@ -258,7 +288,7 @@ func TestStartTrail(t *testing.T) {
 		j := f.job()
 		j.Repo, j.Clone, j.Branch = repo, "/m/code/api", "feat/fix"
 		_, err := f.Start(j, "", noBind)
-		if want := "full; check that devbox has no Rex session fix, then remove /m/code/delegate/fix, the worktree /m/code/api.fix and the branch feat/fix there before starting it again"; err == nil || err.Error() != want {
+		if want := "full; run `cairn worker clean fix --machine devbox`, then start it again"; err == nil || err.Error() != want {
 			t.Errorf("start: %v", err)
 		}
 	})
@@ -266,7 +296,7 @@ func TestStartTrail(t *testing.T) {
 		f := newFixture(t, devbox)
 		f.newErr = errors.New("rex new on devbox-rex: full")
 		_, err := f.Start(f.job(), "", noBind)
-		if want := "rex new on devbox-rex: full; check that devbox has no Rex session fix, then remove /m/code/delegate/fix there before starting it again"; err == nil || err.Error() != want {
+		if want := "rex new on devbox-rex: full; run `cairn worker clean fix --machine devbox`, then start it again"; err == nil || err.Error() != want {
 			t.Errorf("start: %v", err)
 		}
 		if f.trail("fix") != "" {
@@ -324,7 +354,7 @@ list = """echo '[
 	f.down = "devbox-rex"
 	for name, want := range map[string]string{
 		"devbox": "Rex on devbox is unreachable: no server",
-		"old":    "upgrade cairn on old: it speaks protocol 1, this cairn 2",
+		"old":    "upgrade cairn on old: it speaks protocol 1, this cairn 3",
 		"asleep": "asleep is stopped; wake it with `cloud up asleep`",
 		"nope":   `no machine "nope" in config.toml`,
 	} {
@@ -335,7 +365,7 @@ list = """echo '[
 		}
 	}
 	// Rex lets two sessions share a label, and `cairn wait` goes by it.
-	f.taken = true
+	f.sessions = []string{"session:s1"}
 	for _, name := range []string{"", "devbox"} {
 		f.down = ""
 		j := f.job()
