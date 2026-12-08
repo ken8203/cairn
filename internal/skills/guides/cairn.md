@@ -38,6 +38,7 @@ cairn machines [--json]
                        the machines config.toml names: which are up, how loaded and busy
 cairn worker start|read|followup|reply|signal
                        run workers on those machines: `cairn skills get dispatch`
+cairn prune [--apply]  sweep what finished tasks left there (same guide)
 ```
 
 `<step>` is a name or a row number. Name the step: numbers shift whenever the hook or

@@ -87,6 +87,7 @@ cairn note <text>      append a note
 cairn machines         your other machines: up or not, load, busy agents
 cairn worker start     hand a task to an agent on one of them
 cairn worker clean     end it and remove its worktree
+cairn prune            what finished tasks left there; --apply removes it
 cairn panel            show or hide the trail beside this pane
 ```
 
@@ -120,6 +121,9 @@ The worker joins the trail, `cairn wait` says when it is done or has a question,
 `cairn worker reply` answers it. `cairn worker collect fix-login ./out` brings its report
 and branch home, and `cairn worker clean fix-login` retires it
 ([dispatching workers](docs/reference.md#dispatching-workers)).
+
+`cairn prune` lists what finished tasks left on the machines, such as the worktrees of
+merged PRs, and `cairn prune --apply` removes it ([pruning](docs/reference.md#pruning)).
 
 ## Panel
 
