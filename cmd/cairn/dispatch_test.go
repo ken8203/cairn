@@ -48,6 +48,7 @@ dir=${0%/*}/..
 echo "${REX_SESSION-unset} $*" >> "$dir/rex.log"
 case $3 in
 do) cat > /dev/null; cat "$dir/sessions" ;;
+ls) grep -q fix-login "$dir/sessions" && echo '{"sessions":[{"session_id":"session:s9","label":"fix-login"}]}' || echo '{"sessions":[]}' ;;
 new) cp "$dir/next" "$dir/sessions" ;;
 send) cat > "$dir/sent"; cp "$dir/next" "$dir/sessions" ;;
 capture) echo "the screen" ;;

@@ -38,11 +38,11 @@ func dispatcher(app ui.App) (dispatch.Dispatcher, error) {
 		Servers: rexServers(app.Sessions.Dir),
 		Trails:  app.Sessions.Trails,
 		Rex: dispatch.Rex{
-			Agents:  host.RexAgents,
-			Has:     host.RexHas,
-			New:     host.RexNew,
-			Send:    host.RexSend,
-			Capture: host.RexCapture,
+			Agents:   host.RexAgents,
+			Sessions: host.RexIDs,
+			New:      host.RexNew,
+			Send:     host.RexSend,
+			Capture:  host.RexCapture,
 			Agent: func(server, session string) (dispatch.Agent, bool, error) {
 				a, found, err := host.RexWorkerAgent(server, session, machine.SignalApp)
 				return dispatch.Agent(a), found, err

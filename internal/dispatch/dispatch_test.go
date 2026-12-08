@@ -81,11 +81,14 @@ esac
 		Poll:    time.Millisecond,
 		Rex: Rex{
 			Agents: func(string) (int, int, error) { return 0, 0, nil },
-			Has: func(server, _ string) (bool, error) {
+			Sessions: func(server, _ string) ([]string, error) {
 				if server == f.down {
-					return false, errors.New("no server")
+					return nil, errors.New("no server")
 				}
-				return f.taken, nil
+				if f.taken {
+					return []string{"session:s1"}, nil
+				}
+				return nil, nil
 			},
 			New: func(server, session, cwd string, command []string) error {
 				f.calls = append(f.calls, fmt.Sprintf("new %s %s %s %q", server, session, cwd, command))

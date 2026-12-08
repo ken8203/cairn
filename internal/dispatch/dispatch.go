@@ -39,8 +39,9 @@ var (
 
 type Rex struct {
 	Agents func(server string) (total, busy int, err error)
-	Has    func(server, session string) (bool, error)
-	New    func(server, session, cwd string, command []string) error
+	// Sessions are the ids of the sessions labelled so.
+	Sessions func(server, label string) ([]string, error)
+	New      func(server, session, cwd string, command []string) error
 	// Agent is the worker's terminal in that session, its state from any report but the
 	// worker's signal.
 	Agent   func(server, session string) (Agent, bool, error)
@@ -141,7 +142,7 @@ func (d Dispatcher) Start(j Job, current string, bind func(trail string) error) 
 	command = slices.Concat(m.Wrap, command, []string{d.Config.Prompt(path.Join(places.Mailbox, briefFile))})
 	if err := d.Rex.New(m.Rex, j.Task, cwd, command); err != nil {
 		// The answer can be lost after the server has started the session.
-		if there, _ := d.Rex.Has(m.Rex, j.Task); !there {
+		if ids, _ := d.Rex.Sessions(m.Rex, j.Task); len(ids) == 0 {
 			left := places.Mailbox
 			if j.Branch != "" {
 				left += ", the worktree " + cwd + " and the branch " + j.Branch
@@ -324,13 +325,13 @@ func (d Dispatcher) pick(name, task string) (machine.Checked, error) {
 // free fails before anything is made on the machine, when its Rex doesn't answer or has a
 // session labelled task, which `cairn wait` couldn't tell from the new one.
 func (d Dispatcher) free(m machine.Machine, task string) error {
-	taken, err := d.Rex.Has(m.Rex, task)
+	taken, err := d.Rex.Sessions(m.Rex, task)
 	switch {
 	case err != nil && m.Wake != "":
 		return fmt.Errorf("Rex on %s is unreachable; wake it with `%s`", m.Name, m.Wake)
 	case err != nil:
 		return fmt.Errorf("Rex on %s is unreachable: %w", m.Name, err)
-	case taken:
+	case len(taken) > 0:
 		return fmt.Errorf("Rex on %s already has a session %s; kill it or pick another task name", m.Name, task)
 	}
 	return nil

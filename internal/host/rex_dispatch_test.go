@@ -3,6 +3,7 @@ package host
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -38,14 +39,23 @@ func TestRexDispatch(t *testing.T) {
 	}
 }
 
-func TestRexHas(t *testing.T) {
-	for reply, want := range map[string]bool{`{"sessions":{}}`: false, `{"sessions":{"fix":{}}}`: true} {
-		_, log := fakeRex(t, reply)
-		if got, err := RexHas("devbox", "fix"); err != nil || got != want {
-			t.Errorf("%s: %v, %v", reply, got, err)
-		}
-		wantLog(t, log(), `rex -S devbox do - --all --args {"names":["fix"]}`)
+func TestRexIDs(t *testing.T) {
+	_, log := fakeRex(t, `{"sessions":[{"session_id":"session:s1","label":"fix"},{"session_id":"session:s2","label":"fix-more"},{"session_id":"session:s3","label":"fix"}]}`)
+	got, err := RexIDs("devbox", "fix")
+	if err != nil || !slices.Equal(got, []string{"session:s1", "session:s3"}) {
+		t.Errorf("ids = %q, %v", got, err)
 	}
+	if got, err := RexIDs("devbox", "other"); err != nil || len(got) != 0 {
+		t.Errorf("ids of a label nobody has = %q, %v", got, err)
+	}
+	if err := RexKill("devbox", got); err != nil {
+		t.Fatal(err)
+	}
+	wantLog(t, log(),
+		"rex -S devbox ls --json",
+		"rex -S devbox ls --json",
+		"rex -S devbox kill session:s1 session:s3",
+	)
 }
 
 func TestRexWorkerAgent(t *testing.T) {
