@@ -3,6 +3,8 @@ package machine
 import (
 	"cmp"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -32,6 +34,13 @@ func (c Config) Command(kind, model, effort string) ([]string, error) {
 		command = append(command, fill.Replace(a))
 	}
 	return command, nil
+}
+
+func (c Config) Kinds() []string {
+	if len(c.Agents) > 0 {
+		return slices.Sorted(maps.Keys(c.Agents))
+	}
+	return slices.Sorted(maps.Keys(builtinArgs))
 }
 
 func (c Config) Prompt(brief string) string {

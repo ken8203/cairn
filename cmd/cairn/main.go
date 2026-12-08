@@ -53,6 +53,9 @@ session that joins it. cairn's agent hook records the PRs each session touches.
   cairn note <text>          append a note
   cairn machines [--json]    the machines in $CAIRN_HOME/config.toml: state, Rex, load
                              and how many agents are busy
+  cairn machines setup <machine> --from <machine> [<repo>...]
+                             copy the other's logins and main clones (or the repos
+                             named) to a new machine, then check it can take a worker
   cairn worker start <task> --brief <dir> --model <m> --effort <e> [--machine auto|<name>]
                      [--kind <agent>] [--repo <dir> [--clone <path>] [--branch <b> [--base <rev>]]]
                              start an agent on a machine and add it to this session's trail
@@ -444,6 +447,9 @@ Pools and every key: https://github.com/ken8203/cairn/blob/main/docs/reference.m
 `
 
 func machinesCmd(config string, args []string) error {
+	if len(args) > 0 && args[0] == "setup" {
+		return setupMachineCmd(config, args[1:])
+	}
 	asJSON := slices.Equal(args, []string{"--json"})
 	if len(args) > 0 && !asJSON {
 		return errors.New("usage: cairn machines [--json]")
@@ -481,6 +487,35 @@ func pruneCmd(app ui.App, args []string) error {
 		return nil
 	}
 	return d.Prune(*name, *apply, os.Stdout)
+}
+
+func setupMachineCmd(config string, args []string) error {
+	usage := errors.New("usage: cairn machines setup <machine> --from <machine> [<repo>...]")
+	var from string
+	flags := flag.NewFlagSet("setup", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	flags.StringVar(&from, "from", "", "")
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") || flags.Parse(args[1:]) != nil || from == "" {
+		return usage
+	}
+	repos := flags.Args()
+	if slices.ContainsFunc(repos, func(r string) bool { return strings.HasPrefix(r, "-") }) {
+		return usage
+	}
+	c, err := machine.ReadConfig(config)
+	if err != nil {
+		return err
+	}
+	ms := c.List()
+	dst, err := machine.Find(ms, args[0])
+	if err != nil {
+		return err
+	}
+	src, err := machine.Find(ms, from)
+	if err != nil {
+		return err
+	}
+	return machine.Setup(os.Stdout, dst, src, repos, c.Kinds(), host.RexAgents)
 }
 
 func skillsCmd(args []string) error {

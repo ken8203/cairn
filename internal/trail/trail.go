@@ -12,8 +12,11 @@
 package trail
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"iter"
 	"os"
 	"path/filepath"
@@ -159,12 +162,19 @@ func (s Store) update(name string, edit func([]string) ([]string, error)) error 
 }
 
 func WriteAtomic(file string, data []byte) error {
+	return Replace(file, 0o644, bytes.NewReader(data))
+}
+
+// Replace writes beside file and renames into place, so a link there is replaced rather
+// than followed.
+func Replace(file string, mode fs.FileMode, data io.Reader) error {
+	// CreateTemp makes it readable by its owner alone.
 	tmp, err := os.CreateTemp(filepath.Dir(file), "."+filepath.Base(file)+".tmp-*")
 	if err != nil {
 		return err
 	}
-	_, err = tmp.Write(data)
-	err = errors.Join(err, tmp.Chmod(0o644), tmp.Close())
+	_, err = io.Copy(tmp, data)
+	err = errors.Join(err, tmp.Chmod(mode), tmp.Close())
 	if err == nil {
 		err = os.Rename(tmp.Name(), file)
 	}
