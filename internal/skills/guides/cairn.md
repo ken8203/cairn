@@ -36,6 +36,8 @@ cairn wait [--for <seconds>]
 cairn note <text>      append a dated note
 cairn machines [--json]
                        the machines config.toml names: which are up, how loaded and busy
+cairn worker start|read|followup|reply|signal
+                       run workers on those machines: `cairn skills get dispatch`
 ```
 
 `<step>` is a name or a row number. Name the step: numbers shift whenever the hook or
@@ -60,10 +62,11 @@ A trail name starts with a letter or digit and uses letters, digits, `.`, `_` an
 - Planned a PR before opening it? Add it as text, then `cairn link "<its whole text>" <pr>`
   once it exists.
 - A step `worker <host>/<name>` follows an agent working in that Rex session, and `cairn`
-  shows its live status, such as `blocked: <question>` or `done: <summary>`. `delegate`
-  maintains these steps itself: don't add, tick or link the ones for its workers. Add one
-  yourself only for a worker you started another way, and tick it once you're finished
-  with that worker. A `blocked` worker is waiting for an answer.
+  shows its live status, such as `blocked: <question>` or `done: <summary>`. `cairn worker
+  start` adds the step for the worker it starts; tick it once you're finished with that
+  worker. `delegate` maintains its own steps: don't add, tick or link those. Add one
+  yourself only for a worker you started another way. A `blocked` worker is waiting for an
+  answer.
 - When you coordinate workers, run one `cairn wait` in the background (Claude Code:
   `run_in_background`) so you're woken by the next outcome: a worker is `done`,
   `partial`, `blocked`, `error`, `exited`, `gone` or `stalled`. Handle it, then run
