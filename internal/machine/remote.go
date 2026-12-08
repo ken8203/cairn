@@ -14,13 +14,17 @@ import (
 
 // protocol is the version of the `cairn __machine` ops. Raise it when a change would
 // make either end misread the other.
-const protocol = 1
+const protocol = 2
 
 type version struct {
 	Protocol int `json:"protocol"`
 }
 
-const sshTimeout = 20 * time.Second
+const (
+	sshTimeout = 20 * time.Second
+	// gitTimeout is for what fetches, checks out or pushes.
+	gitTimeout = 5 * time.Minute
+)
 
 // ssh's own failures exit 255, and a shell that can't find the program 127.
 const (
@@ -28,44 +32,79 @@ const (
 	exitNotFound = 127
 )
 
-// Serve answers `cairn __machine <op>`, which a coordinator's cairn runs over ssh.
-func Serve(args []string, w io.Writer) error {
+// Serve answers `cairn __machine <op>`, which a coordinator's cairn runs over ssh. An op
+// that takes input reads it as JSON from r, so none of it passes through the shell here.
+func Serve(args []string, r io.Reader, w io.Writer) error {
 	var out any
+	var err error
 	switch strings.Join(args, " ") {
 	case "version":
 		out = version{Protocol: protocol}
 	case "load":
-		l, err := measure()
-		if err != nil {
-			return err
-		}
-		out = l
+		out, err = measure()
+	case "prepare":
+		out, err = serve(r, prepare)
+	case "mailbox":
+		out, err = serve(r, createMailbox)
+	case "put":
+		out, err = serve(r, put)
+	case "clear":
+		out, err = serve(r, clearSignal)
 	default:
-		return errors.New("usage: cairn __machine version | load")
+		return errors.New("usage: cairn __machine version | load | prepare | mailbox | put | clear")
+	}
+	if err != nil {
+		return err
 	}
 	if err := json.MarshalWrite(w, out); err != nil {
 		return err
 	}
-	_, err := fmt.Fprintln(w)
+	_, err = fmt.Fprintln(w)
 	return err
 }
 
-func (m Machine) call(op string, out any) error {
+func serve[In, Out any](r io.Reader, op func(In) (Out, error)) (any, error) {
+	var in In
+	if err := json.UnmarshalRead(r, &in); err != nil {
+		return nil, fmt.Errorf("input: %w", err)
+	}
+	return op(in)
+}
+
+// Checked is a machine whose cairn speaks this protocol, which the ops that change a
+// machine need.
+type Checked struct{ Machine }
+
+func (m Machine) Check() (Checked, error) {
 	var v version
-	if err := m.ssh("version", &v); err != nil {
-		return err
+	if err := m.run(sshTimeout, "version", nil, &v); err != nil {
+		return Checked{}, err
 	}
 	switch {
 	case v.Protocol > protocol:
-		return fmt.Errorf("upgrade cairn here: %s speaks protocol %d, this cairn %d", m.Name, v.Protocol, protocol)
+		return Checked{}, fmt.Errorf("upgrade cairn here: %s speaks protocol %d, this cairn %d", m.Name, v.Protocol, protocol)
 	case v.Protocol < protocol:
-		return fmt.Errorf("upgrade cairn on %s: it speaks protocol %d, this cairn %d", m.Name, v.Protocol, protocol)
+		return Checked{}, fmt.Errorf("upgrade cairn on %s: it speaks protocol %d, this cairn %d", m.Name, v.Protocol, protocol)
 	}
-	return m.ssh(op, out)
+	return Checked{m}, nil
 }
 
-func (m Machine) ssh(op string, out any) error {
-	b, err := output(sshTimeout, "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", m.SSH, "--", m.Cairn, "__machine", op)
+func (m Machine) call(op string, out any) error {
+	if _, err := m.Check(); err != nil {
+		return err
+	}
+	return m.run(sshTimeout, op, nil, out)
+}
+
+func (m Machine) run(timeout time.Duration, op string, in, out any) error {
+	var stdin []byte
+	if in != nil {
+		var err error
+		if stdin, err = json.Marshal(in); err != nil {
+			return err
+		}
+	}
+	b, err := output(timeout, stdin, "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", m.SSH, "--", m.Cairn, "__machine", op)
 	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		switch {
 		case exit.ExitCode() == exitSSH:
@@ -85,10 +124,13 @@ func (m Machine) ssh(op string, out any) error {
 	return nil
 }
 
-func output(timeout time.Duration, name string, args ...string) ([]byte, error) {
+func output(timeout time.Duration, stdin []byte, name string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Stdin = bytes.NewReader(stdin)
+	// Nobody is there to answer git's password prompt.
+	cmd.Env = append(cmd.Environ(), "GIT_TERMINAL_PROMPT=0")
 	// A child of sh or ssh can outlive it and hold the pipes open.
 	cmd.WaitDelay = time.Second
 	var stderr bytes.Buffer

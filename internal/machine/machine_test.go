@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-const versionOK = `echo '{"protocol":1}'`
+const versionOK = `echo '{"protocol":2}'`
 
 // fakeSSH puts an ssh on PATH that answers each "<destination> <op>" with a shell snippet.
 func fakeSSH(t *testing.T, answers map[string]string) (log func() []string) {
@@ -171,8 +171,8 @@ func TestLoadSource(t *testing.T) {
 	log := fakeSSH(t, map[string]string{
 		"measured version": versionOK,
 		"measured load":    `echo '{"os":"darwin","cpus":10,"load1":1.5,"mem_used":3,"mem_total":9}'`,
-		"newer version":    `echo '{"protocol":2}'`,
-		"older version":    `echo '{"protocol":0}'`,
+		"newer version":    `echo '{"protocol":3}'`,
+		"older version":    `echo '{"protocol":1}'`,
 		"old version":      `echo "cairn: unknown command '__machine'; see \` + "`cairn --help\\`" + `" >&2; exit 1`,
 		"bare version":     `echo 'bash: line 1: cairn: command not found' >&2; exit 127`,
 		"broken version":   versionOK,
@@ -224,8 +224,8 @@ list = """echo '[{"name":"given","state":"running","load":{"cpus":8,"load1":2.1,
 		t.Errorf("given: %+v", m)
 	}
 	for name, want := range map[string][]string{
-		"newer":  {"upgrade cairn here: newer speaks protocol 2, this cairn 1"},
-		"older":  {"upgrade cairn on older: it speaks protocol 0, this cairn 1"},
+		"newer":  {"upgrade cairn here: newer speaks protocol 3, this cairn 2"},
+		"older":  {"upgrade cairn on older: it speaks protocol 1, this cairn 2"},
 		"old":    {"upgrade cairn on old"},
 		"bare":   {"no cairn on bare: install it, or set `cairn` to its path in config.toml"},
 		"broken": {"cairn __machine load on broken: cairn: /proc/loadavg: gone (exit status 1)"},
@@ -264,8 +264,13 @@ list = """echo '[{"name":"given","state":"running","load":{"cpus":8,"load1":2.1,
 }
 
 func TestPick(t *testing.T) {
+	answers := map[string]string{}
+	for _, name := range []string{"idle", "big", "roomy", "first", "last"} {
+		answers[name+" version"] = versionOK
+	}
+	fakeSSH(t, answers)
 	m := func(name string, busy int, load1 float64, cpus int, free uint64) Machine {
-		return Machine{Name: name, State: running, Agents: &Agents{Total: 9, Busy: busy},
+		return Machine{Name: name, SSH: name, State: running, Agents: &Agents{Total: 9, Busy: busy},
 			Load: &Load{CPUs: cpus, Load1: load1, MemUsed: 100 - free, MemTotal: 100}}
 	}
 	rexDown := Machine{Name: "rexdown", State: running, Load: &Load{CPUs: 64, MemTotal: 100}, Errors: []string{"no Rex"}}
@@ -333,5 +338,58 @@ cloud-a: upgrade cairn on cloud-a
 		`{"name":"cloud-b","source":"cloud","state":"stopped","wake":"cloud up b"}]`
 	if string(out) != want {
 		t.Errorf("json: %s", out)
+	}
+}
+
+func TestPickProtocol(t *testing.T) {
+	log := fakeSSH(t, map[string]string{
+		"old version":  `echo '{"protocol":1}'`,
+		"bare version": `exit 127`,
+		"good version": versionOK,
+	})
+	m := func(name string, load1 float64) Machine {
+		return Machine{Name: name, SSH: name, State: running, Agents: &Agents{}, Load: &Load{CPUs: 1, Load1: load1}, Settings: defaults}
+	}
+	ms := []Machine{m("good", 3), m("bare", 2), m("old", 1)}
+	if got, err := Pick(ms); err != nil || got.Name != "good" {
+		t.Errorf("picked %q, %v", got.Name, err)
+	}
+	var asked []string
+	for _, line := range log() {
+		asked = append(asked, strings.Fields(line)[4])
+	}
+	if !slices.Equal(asked, []string{"old", "bare", "good"}) {
+		t.Errorf("asked %q", asked)
+	}
+	if ms[2].Agents == nil || len(ms[2].Errors) > 0 {
+		t.Errorf("changed the machines it was given: %+v", ms[2])
+	}
+
+	_, err := Pick(ms[1:])
+	want := "no machine can take a worker\n  bare: no cairn on bare: install it, or set `cairn` to its path in config.toml\n  old: upgrade cairn on old: it speaks protocol 1, this cairn 2"
+	if err == nil || err.Error() != want {
+		t.Errorf("none ready: %v", err)
+	}
+}
+
+func TestFind(t *testing.T) {
+	ms := []Machine{
+		{Name: "p", State: failed, Errors: []string{"list: not logged in"}},
+		{Name: "up", State: running},
+		{Name: "asleep", State: "stopped", Wake: "cloud up asleep"},
+		{Name: "gone", State: "released"},
+	}
+	if m, err := Find(ms, "up"); err != nil || m.Name != "up" {
+		t.Errorf("up: %+v, %v", m, err)
+	}
+	for name, want := range map[string]string{
+		"asleep": "asleep is stopped; wake it with `cloud up asleep`",
+		"gone":   "gone is released",
+		"p":      "no machine \"p\" in config.toml\n  p: list: not logged in",
+		"nope":   "no machine \"nope\" in config.toml\n  p: list: not logged in",
+	} {
+		if _, err := Find(ms, name); err == nil || err.Error() != want {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

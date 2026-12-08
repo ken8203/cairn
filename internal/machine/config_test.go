@@ -79,6 +79,7 @@ func TestReadConfig(t *testing.T) {
 		"[[pools]]\nname = \"static\"\nlist = \"x\"":                                   "[[pools]]: the name static is taken by [[machines]]",
 		"[[machines]]\nname = \"p\"\n[[pools]]\nname = \"p\"":                          "[[pools]]: p is named twice",
 		"[[pools]]\nname = \"p\"\nlist = \"x\"\n[[pools]]\nname = \"p\"\nlist = \"x\"": "[[pools]]: p is named twice",
+		"[dispatch]\nprompt = \"Do it.\"":                                              "[dispatch]: prompt has no {brief}",
 	} {
 		if err := os.WriteFile(file, []byte(toml), 0o644); err != nil {
 			t.Fatal(err)

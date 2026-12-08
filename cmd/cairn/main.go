@@ -52,6 +52,15 @@ session that joins it. cairn's agent hook records the PRs each session touches.
   cairn note <text>          append a note
   cairn machines [--json]    the machines in $CAIRN_HOME/config.toml: state, Rex, load
                              and how many agents are busy
+  cairn worker start <task> --brief <dir> --model <m> --effort <e> [--machine auto|<name>]
+                     [--kind <agent>] [--repo <dir> [--clone <path>] [--branch <b> [--base <rev>]]]
+                             start an agent on a machine and add it to this session's trail
+  cairn worker read <task>   the end of a worker's screen
+  cairn worker followup <task> <review-N.md>   have it address a review
+  cairn worker reply <task> <text>             give it a new turn, such as an answer
+                             read, followup and reply take --machine <name> when the task
+                             is not on this session's trail
+  cairn worker signal done|partial|blocked <message>   run by a worker, to report
   cairn edit [name]          open a trail in $EDITOR
   cairn watch [pane] [--dir <path>]   keep a pane's view on screen (the panel)
   cairn panel [--close] [pane]   show or hide a pane's panel in the terminal it runs in
@@ -62,7 +71,7 @@ session that joins it. cairn's agent hook records the PRs each session touches.
   cairn setup [--dry-run]    install agent plugins and the Herdr.app panel, then run doctor
   cairn doctor [--json]      check the install without changing it; exit 1 on a failure
   cairn skills list          the guides for agents built into cairn
-  cairn skills get <topic> [--full]   print a guide: cairn (using it), setup
+  cairn skills get <topic> [--full]   print a guide: cairn (using it), dispatch, setup
   cairn hook                 handle a Claude Code or Codex hook payload on stdin
   cairn record [--own] [-C dir] [-R repo] [pr]   remember a PR for this session
 `
@@ -96,10 +105,15 @@ func where(app ui.App) setup.Env {
 
 func newApp(home string) ui.App {
 	trails := trail.Store{Dir: filepath.Join(home, "trails")}
+	servers := rexServers(home)
+	// A worker step names a machine, whose Rex server config.toml may call something else.
+	workers := func(name string, sessions []string) (map[string]worker.Status, error) {
+		return rexWorkers(servers.Of(name), sessions)
+	}
 	return ui.App{
 		Sessions:  session.Store{Dir: home, Trails: trails, Tab: host.Tab, Label: host.Label, Holds: host.Holds},
 		Cache:     github.Cache{Dir: filepath.Join(home, "cache"), TTL: ttl, Query: github.Query},
-		Workers:   worker.Cache{Dir: filepath.Join(home, "cache"), TTL: workerTTL, Query: rexWorkers},
+		Workers:   worker.Cache{Dir: filepath.Join(home, "cache"), TTL: workerTTL, Query: workers},
 		Title:     host.Title,
 		Dir:       host.Dir,
 		Spawn:     spawn,
@@ -251,9 +265,11 @@ func run(app ui.App, args []string) error {
 		}
 		return trails.Note(name, strings.Join(args[1:], " "))
 	case "machines":
-		return machinesCmd(filepath.Join(sessions.Dir, "config.toml"), args[1:])
+		return machinesCmd(configFile(sessions.Dir), args[1:])
+	case "worker":
+		return workerCmd(app, args[1:], func() (string, error) { return key(), enter(agent) })
 	case "__machine":
-		return machine.Serve(args[1:], os.Stdout)
+		return machine.Serve(args[1:], os.Stdin, os.Stdout)
 	case "edit":
 		name := arg(1)
 		if name == "" && key() != "" {

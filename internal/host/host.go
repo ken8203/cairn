@@ -232,9 +232,16 @@ func (w watch) argv() []string {
 }
 
 func cli(stdin, name string, args ...string) ([]byte, error) {
+	return command(nil, stdin, name+" "+args[0], name, args...)
+}
+
+// command is cli with its own environment, nil being this process's, and its own name
+// for itself in an error.
+func command(env []string, stdin, what, name string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), cliTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Env = env
 	cmd.Stdin = strings.NewReader(stdin)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -242,7 +249,7 @@ func cli(stdin, name string, args ...string) ([]byte, error) {
 	if err != nil {
 		msg := cmp.Or(strings.TrimSpace(stderr.String()), strings.TrimSpace(string(out)), err.Error())
 		line, _, _ := strings.Cut(msg, "\n")
-		return out, fmt.Errorf("%s %s: %s", name, args[0], line)
+		return out, fmt.Errorf("%s: %s", what, line)
 	}
 	return out, nil
 }

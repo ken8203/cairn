@@ -61,7 +61,7 @@ A PR step counts as done once GitHub says merged or closed; any other step is ti
 hand. Edit the file however you like; cairn only rewrites the lines it changes.
 
 A step `worker <host>/<name>` follows an agent working in the Rex session `<name>` on
-`<host>`: the trail shows whether it is working, done, or blocked on a question, as the
+`<host>`, one of your [machines](#machines) or a Rex host: the trail shows whether it is working, done, or blocked on a question, as the
 session's [program status](docs/reference.md#workers) says. An agent that hands out such
 work runs [`cairn wait`](docs/reference.md#waiting-for-workers) to hear when one of them
 finishes or needs an answer.
@@ -85,6 +85,7 @@ cairn untick <step>    untick one
 cairn wait             block until a worker on the trail has news, printed as JSON
 cairn note <text>      append a note
 cairn machines         your other machines: up or not, load, busy agents
+cairn worker start     hand a task to an agent on one of them
 cairn panel            show or hide the trail beside this pane
 ```
 
@@ -107,6 +108,15 @@ name = "devbox"  # an ssh destination, and a Rex host of that name
 
 Each needs cairn and Rex. A command can list the machines instead, as for a cloud pool:
 [config and output](docs/reference.md#machines).
+
+An agent hands a task to one with a folder holding `brief.md`:
+
+```sh
+cairn worker start fix-login --brief ./brief --model opus --effort high --repo . --branch fix-login
+```
+
+The worker joins the trail, `cairn wait` says when it is done or has a question, and
+`cairn worker reply` answers it ([dispatching workers](docs/reference.md#dispatching-workers)).
 
 ## Panel
 

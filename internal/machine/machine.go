@@ -54,6 +54,23 @@ type listed struct {
 	Load  *Load  `json:"load"`
 }
 
+func (c Config) static(name string) (Entry, bool) {
+	i := slices.IndexFunc(c.Machines, func(e Entry) bool { return e.Name == name })
+	if i < 0 {
+		return Entry{}, false
+	}
+	return c.Machines[i], true
+}
+
+// Named is the listing to find name in. [[machines]] wins a clash, so its names need no
+// pool's command.
+func (c Config) Named(name string) []Machine {
+	if _, ok := c.static(name); ok {
+		c.Pools = nil
+	}
+	return c.List()
+}
+
 func (c Config) List() []Machine {
 	dispatch := c.Dispatch.or(defaults)
 	pools := make([][]Machine, len(c.Pools))
@@ -102,7 +119,7 @@ func newMachine(e Entry, source, state string, outer Settings) Machine {
 }
 
 func (p Pool) list(dispatch Settings) ([]Machine, error) {
-	out, err := output(listTimeout, "sh", "-c", p.List)
+	out, err := output(listTimeout, nil, "sh", "-c", p.List)
 	if err != nil {
 		return nil, err
 	}
@@ -151,24 +168,33 @@ func (m *Machine) probe(agents func(server string) (total, busy int, err error))
 	}
 }
 
-func Pick(ms []Machine) (Machine, error) {
-	var fit []Machine
-	for _, m := range ms {
-		if m.State == running && m.Agents != nil && m.Load != nil {
+// Pick is the running machine best placed for a new worker: the fewest busy agents, then
+// the lowest load per CPU, then the most free memory, among those whose cairn speaks this
+// protocol.
+func Pick(ms []Machine) (Checked, error) {
+	ms = slices.Clone(ms)
+	var fit []*Machine
+	for i := range ms {
+		if m := &ms[i]; m.State == running && m.Agents != nil && m.Load != nil {
 			fit = append(fit, m)
 		}
 	}
-	if len(fit) > 0 {
-		return slices.MinFunc(fit, func(a, b Machine) int {
-			return cmp.Or(
-				cmp.Compare(a.Agents.Busy, b.Agents.Busy),
-				cmp.Compare(a.Load.perCPU(), b.Load.perCPU()),
-				cmp.Compare(b.Load.free(), a.Load.free()),
-			)
-		}), nil
+	slices.SortStableFunc(fit, func(a, b *Machine) int {
+		return cmp.Or(
+			cmp.Compare(a.Agents.Busy, b.Agents.Busy),
+			cmp.Compare(a.Load.perCPU(), b.Load.perCPU()),
+			cmp.Compare(b.Load.free(), a.Load.free()),
+		)
+	})
+	for _, m := range fit {
+		checked, err := m.Check()
+		if err == nil {
+			return checked, nil
+		}
+		m.Errors = append(slices.Clip(m.Errors), trail.StripControl(err.Error()))
 	}
 	if len(ms) == 0 {
-		return Machine{}, errors.New("no machines")
+		return Checked{}, errors.New("no machines")
 	}
 	msg := "no machine can take a worker"
 	for _, m := range ms {
@@ -181,7 +207,25 @@ func Pick(ms []Machine) (Machine, error) {
 		}
 		msg += "\n  " + m.Name + ": " + why
 	}
-	return Machine{}, errors.New(msg)
+	return Checked{}, errors.New(msg)
+}
+
+func Find(ms []Machine, name string) (Machine, error) {
+	var failures []string
+	for _, m := range ms {
+		switch {
+		case m.State == failed:
+			failures = append(failures, "\n  "+m.Name+": "+strings.Join(m.Errors, "; "))
+		case m.Name != name:
+		case m.State == running:
+			return m, nil
+		case m.Wake != "":
+			return Machine{}, fmt.Errorf("%s is %s; wake it with `%s`", m.Name, m.State, m.Wake)
+		default:
+			return Machine{}, fmt.Errorf("%s is %s", m.Name, m.State)
+		}
+	}
+	return Machine{}, fmt.Errorf("no machine %q in config.toml%s", name, strings.Join(failures, ""))
 }
 
 func Write(w io.Writer, ms []Machine) error {

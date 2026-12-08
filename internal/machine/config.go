@@ -14,13 +14,20 @@ import (
 
 type Config struct {
 	Agents   map[string]Agent `toml:"agents"`
-	Dispatch Settings         `toml:"dispatch"`
+	Dispatch Dispatch         `toml:"dispatch"`
 	Machines []Entry          `toml:"machines"`
 	Pools    []Pool           `toml:"pools"`
 }
 
 type Agent struct {
 	Args []string `toml:"args"`
+}
+
+type Dispatch struct {
+	Settings
+	// Prompt is a new worker's first turn, {brief} standing for its brief's path on
+	// the machine.
+	Prompt string `toml:"prompt"`
 }
 
 // Settings are how a machine runs workers. A machine's own win over its pool's, which
@@ -80,6 +87,9 @@ func ReadConfig(file string) (Config, error) {
 func (c Config) check(unknown []toml.Key) error {
 	if len(unknown) > 0 {
 		return fmt.Errorf("unknown key %s", unknown[0])
+	}
+	if c.Dispatch.Prompt != "" && !strings.Contains(c.Dispatch.Prompt, briefMark) {
+		return fmt.Errorf("[dispatch]: prompt has no %s", briefMark)
 	}
 	names := map[string]bool{}
 	for _, m := range c.Machines {
