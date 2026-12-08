@@ -178,7 +178,11 @@ func Git(dir string, args ...string) (string, error) {
 func GitOutput(dir string, args ...string) (string, error) {
 	out, err := output(gitTimeout-time.Minute, "", nil, "git", append([]string{"-C", dir}, args...)...)
 	if err != nil {
-		return "", fmt.Errorf("git %s in %s: %w", args[0], dir, err)
+		command := args[0]
+		if command == "-c" {
+			command = args[2]
+		}
+		return "", fmt.Errorf("git %s in %s: %w", command, dir, err)
 	}
 	return string(out), nil
 }

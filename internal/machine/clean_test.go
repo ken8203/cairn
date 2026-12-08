@@ -178,6 +178,24 @@ func TestCleanWorktree(t *testing.T) {
 			t.Errorf("refs left: %q", got)
 		}
 	})
+	t.Run("keeps untracked files git is told to hide", func(t *testing.T) {
+		_, clone, _ := clones(t)
+		prs, _ := fakeGH(t)
+		prs(`[]`)
+		task(t, clone, "fix", "feat/fix")
+		run(t, clone, "config", "status.showUntrackedFiles", "no")
+		draft := filepath.Join(clone+".fix", "draft")
+		if err := os.WriteFile(draft, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		err := op("clean", taskAt{"~/code", "fix"}, &removal{})
+		if err == nil || !strings.HasPrefix(err.Error(), "git worktree in ") || !strings.Contains(err.Error(), "contains modified or untracked files") {
+			t.Errorf("clean: %v", err)
+		}
+		if _, err := os.Stat(draft); err != nil {
+			t.Errorf("the file is gone: %v", err)
+		}
+	})
 	t.Run("keeps a branch the record doesn't name", func(t *testing.T) {
 		home, clone, _ := clones(t)
 		_, log := fakeGH(t)

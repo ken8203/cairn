@@ -173,7 +173,8 @@ func dropWorktree(clone, task, recorded string) (did []string, err error) {
 		default:
 			keep = unmerged(clone, branch)
 		}
-		if _, err := Git(clone, "worktree", "remove", at); err != nil {
+		// git's own check for untracked files obeys the user's config, which can hide them.
+		if _, err := Git(clone, "-c", "status.showUntrackedFiles=normal", "worktree", "remove", at); err != nil {
 			return nil, err
 		}
 		did = append(did, "removed the worktree "+at)
