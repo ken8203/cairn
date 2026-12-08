@@ -1,0 +1,337 @@
+package machine
+
+import (
+	json "encoding/json/v2"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+const versionOK = `echo '{"protocol":1}'`
+
+// fakeSSH puts an ssh on PATH that answers each "<destination> <op>" with a shell snippet.
+func fakeSSH(t *testing.T, answers map[string]string) (log func() []string) {
+	t.Helper()
+	dir := t.TempDir()
+	// ssh -o BatchMode=yes -o ConnectTimeout=10 <destination> -- <cairn> __machine <op>
+	script := "#!/bin/sh\necho \"$*\" >> " + dir + "/log\ncase \"$5 $9\" in\n"
+	for asked, body := range answers {
+		script += "'" + asked + "') " + body + " ;;\n"
+	}
+	script += "*) echo 'ssh: unexpected' >&2; exit 255 ;;\nesac\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":/usr/bin:/bin")
+	return func() []string {
+		b, _ := os.ReadFile(filepath.Join(dir, "log"))
+		return slices.Collect(strings.Lines(string(b)))
+	}
+}
+
+func config(t *testing.T, toml string) Config {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(file, []byte(toml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c, err := ReadConfig(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func noAgents(string) (int, int, error) { return 0, 0, nil }
+
+func resolve(c Config, agents func(string) (int, int, error)) []Machine {
+	ms := c.List()
+	Probe(ms, agents)
+	return ms
+}
+
+func named(t *testing.T, ms []Machine, name string) Machine {
+	t.Helper()
+	i := slices.IndexFunc(ms, func(m Machine) bool { return m.Name == name })
+	if i < 0 {
+		t.Fatalf("no machine %s in %+v", name, ms)
+	}
+	return ms[i]
+}
+
+func names(ms []Machine) (out []string) {
+	for _, m := range ms {
+		out = append(out, m.Name+" "+m.Source+" "+m.State)
+	}
+	return out
+}
+
+func TestPools(t *testing.T) {
+	log := fakeSSH(t, nil)
+	c := config(t, `
+[[pools]]
+name = "cloud"
+list = """echo '[
+  {"name":"a","state":"stopped","ssh":"me@a.example","rex":"a-rex","wake":"cloud up a","extra":true},
+  {"name":"b","state":"released"}]'"""
+
+[[pools]]
+name = "garbage"
+list = "echo 'Logged out.'"
+
+[[pools]]
+name = "failing"
+list = "echo warming up >&2; echo 'not logged in' >&2; exit 3"
+
+[[pools]]
+name = "object"
+list = "echo '{}'"
+
+[[pools]]
+name = "nameless"
+list = """echo '[{"state":"running"}]'"""
+
+[[pools]]
+name = "stateless"
+list = """echo '[{"name":"c"}]'"""
+
+[[pools]]
+name = "cpuless"
+list = """echo '[{"name":"d","state":"stopped","load":{"load1":1}}]'"""
+
+[[pools]]
+name = "option"
+list = """echo '[{"name":"e","state":"stopped","ssh":"-oProxyCommand=x"}]'"""
+
+[[pools]]
+name = "twice"
+list = """echo '[{"name":"f","state":"stopped"},{"name":"f","state":"stopped"}]'"""
+
+[[pools]]
+name = "clash"
+list = """echo '[{"name":"g","state":"stopped"},{"name":"b","state":"stopped"}]'"""
+
+[[pools]]
+name = "after"
+list = """echo '[{"name":"g","state":"stopped"}]'"""
+`)
+	ms := resolve(c, noAgents)
+
+	want := []string{
+		"a cloud stopped", "b cloud released",
+		"garbage garbage error", "failing failing error", "object object error", "nameless nameless error",
+		"stateless stateless error", "cpuless cpuless error", "option option error", "twice twice error",
+		"clash clash error", "g after stopped",
+	}
+	if got := names(ms); !slices.Equal(got, want) {
+		t.Fatalf("listed %q\nwant %q", got, want)
+	}
+	a, b := ms[0], ms[1]
+	if a.SSH != "me@a.example" || a.Rex != "a-rex" || a.Wake != "cloud up a" || len(a.Errors) > 0 {
+		t.Errorf("a = %+v", a)
+	}
+	if b.SSH != "b" || b.Rex != "b" {
+		t.Errorf("ssh and rex default to the name: %+v", b)
+	}
+	for name, why := range map[string]string{
+		"garbage":   "list: not a JSON array of machines",
+		"failing":   "list: not logged in (exit status 3)",
+		"object":    "list: not a JSON array of machines",
+		"nameless":  `list: invalid name ""`,
+		"stateless": "list: c has no state",
+		"cpuless":   "list: d: load without cpus",
+		"option":    `list: e: invalid ssh destination "-oProxyCommand=x"`,
+		"twice":     "list: f is named twice",
+		"clash":     "list: lists b, a name another machine has",
+	} {
+		if got := named(t, ms, name).Errors; len(got) != 1 || !strings.HasPrefix(got[0], why) {
+			t.Errorf("%s: %q, want %q", name, got, why)
+		}
+	}
+	if len(log()) > 0 {
+		t.Errorf("asked a machine that isn't running: %q", log())
+	}
+}
+
+func TestListLeavingAChildBehind(t *testing.T) {
+	c := config(t, `
+[[pools]]
+name = "p"
+list = """sleep 3 >/dev/null & echo '[{"name":"a","state":"stopped"}]'"""
+`)
+	if got := names(c.List()); !slices.Equal(got, []string{"a p stopped"}) {
+		t.Errorf("listed %q", got)
+	}
+}
+
+func TestLoadSource(t *testing.T) {
+	log := fakeSSH(t, map[string]string{
+		"measured version": versionOK,
+		"measured load":    `echo '{"os":"darwin","cpus":10,"load1":1.5,"mem_used":3,"mem_total":9}'`,
+		"newer version":    `echo '{"protocol":2}'`,
+		"older version":    `echo '{"protocol":0}'`,
+		"old version":      `echo "cairn: unknown command '__machine'; see \` + "`cairn --help\\`" + `" >&2; exit 1`,
+		"bare version":     `echo 'bash: line 1: cairn: command not found' >&2; exit 127`,
+		"broken version":   versionOK,
+		"broken load":      `echo 'cairn: /proc/loadavg: gone' >&2; exit 1`,
+		"chatty version":   `echo 'Welcome!'`,
+	})
+	c := config(t, `
+[[machines]]
+name = "measured"
+cairn = "~/bin/cairn"
+
+[[machines]]
+name = "newer"
+
+[[machines]]
+name = "older"
+
+[[machines]]
+name = "old"
+
+[[machines]]
+name = "bare"
+
+[[machines]]
+name = "broken"
+
+[[machines]]
+name = "chatty"
+
+[[machines]]
+name = "away"
+
+[[pools]]
+name = "p"
+list = """echo '[{"name":"given","state":"running","load":{"cpus":8,"load1":2.1,"mem_used":1,"mem_total":2}}]'"""
+`)
+	ms := resolve(c, func(server string) (int, int, error) {
+		if server == "away" {
+			return 0, 0, errors.New("no server\x1b[31m")
+		}
+		return 3, 1, nil
+	})
+
+	if m := named(t, ms, "measured"); m.Load == nil || *m.Load != (Load{OS: "darwin", CPUs: 10, Load1: 1.5, MemUsed: 3, MemTotal: 9}) ||
+		m.Agents == nil || *m.Agents != (Agents{Total: 3, Busy: 1}) || len(m.Errors) > 0 {
+		t.Errorf("measured: %+v %+v", m, m.Load)
+	}
+	if m := named(t, ms, "given"); m.Load == nil || *m.Load != (Load{CPUs: 8, Load1: 2.1, MemUsed: 1, MemTotal: 2}) {
+		t.Errorf("given: %+v", m)
+	}
+	for name, want := range map[string][]string{
+		"newer":  {"upgrade cairn here: newer speaks protocol 2, this cairn 1"},
+		"older":  {"upgrade cairn on older: it speaks protocol 0, this cairn 1"},
+		"old":    {"upgrade cairn on old"},
+		"bare":   {"no cairn on bare: install it, or set `cairn` to its path in config.toml"},
+		"broken": {"cairn __machine load on broken: cairn: /proc/loadavg: gone (exit status 1)"},
+		"away":   {"no server[31m", "ssh away: ssh: unexpected (exit status 255)"},
+	} {
+		if m := named(t, ms, name); !slices.Equal(m.Errors, want) || m.Load != nil {
+			t.Errorf("%s: %q, load %+v", name, m.Errors, m.Load)
+		}
+	}
+	if m := named(t, ms, "chatty"); len(m.Errors) != 1 || !strings.HasPrefix(m.Errors[0], "cairn __machine version on chatty: ") {
+		t.Errorf("chatty: %q", m.Errors)
+	}
+	if named(t, ms, "away").Agents != nil {
+		t.Error("away: agents without Rex")
+	}
+
+	asked := map[string][]string{}
+	for _, line := range log() {
+		f := strings.Fields(line)
+		asked[f[4]] = append(asked[f[4]], f[len(f)-1])
+		if f[4] == "measured" && line != "-o BatchMode=yes -o ConnectTimeout=10 measured -- ~/bin/cairn __machine "+f[len(f)-1]+"\n" {
+			t.Errorf("ran ssh %q", line)
+		}
+	}
+	for name, want := range map[string][]string{
+		"measured": {"version", "load"},
+		"newer":    {"version"},
+		"older":    {"version"},
+		"old":      {"version"},
+		"given":    nil,
+	} {
+		if !slices.Equal(asked[name], want) {
+			t.Errorf("%s was asked %q, want %q", name, asked[name], want)
+		}
+	}
+}
+
+func TestPick(t *testing.T) {
+	m := func(name string, busy int, load1 float64, cpus int, free uint64) Machine {
+		return Machine{Name: name, State: running, Agents: &Agents{Total: 9, Busy: busy},
+			Load: &Load{CPUs: cpus, Load1: load1, MemUsed: 100 - free, MemTotal: 100}}
+	}
+	rexDown := Machine{Name: "rexdown", State: running, Load: &Load{CPUs: 64, MemTotal: 100}, Errors: []string{"no Rex"}}
+	unmeasured := Machine{Name: "unmeasured", State: running, Agents: &Agents{}, Errors: []string{"upgrade cairn on unmeasured"}}
+	stopped := Machine{Name: "stopped", State: "stopped", Wake: "cloud up", Agents: &Agents{}, Load: &Load{CPUs: 64, MemTotal: 100}}
+	for _, tt := range []struct {
+		name, want string
+		of         []Machine
+	}{
+		{"fewest busy agents", "idle", []Machine{m("busy", 1, 0, 8, 99), m("idle", 0, 8, 8, 1)}},
+		{"then the lowest load per CPU", "big", []Machine{m("small", 0, 2, 2, 99), m("big", 0, 4, 16, 1)}},
+		{"then the most free memory", "roomy", []Machine{m("full", 0, 1, 4, 10), m("roomy", 0, 2, 8, 80)}},
+		{"the first of equals", "first", []Machine{m("first", 0, 1, 4, 50), m("second", 0, 1, 4, 50)}},
+		{"only one that can take a worker", "last", []Machine{rexDown, unmeasured, stopped, m("last", 7, 90, 1, 0)}},
+	} {
+		if got, err := Pick(tt.of); err != nil || got.Name != tt.want {
+			t.Errorf("%s: %q, %v", tt.name, got.Name, err)
+		}
+	}
+
+	_, err := Pick([]Machine{
+		{Name: "a", State: "stopped", Wake: "cloud up a"},
+		{Name: "b", State: "released"},
+		{Name: "p", State: failed, Errors: []string{"list: not logged in"}},
+		rexDown,
+	})
+	want := "no machine can take a worker\n  a: stopped; wake it with `cloud up a`\n  b: released\n  p: list: not logged in\n  rexdown: no Rex"
+	if err == nil || err.Error() != want {
+		t.Errorf("none fit: %v", err)
+	}
+	if _, err := Pick(nil); err == nil {
+		t.Error("picked from no machines")
+	}
+}
+
+func TestWrite(t *testing.T) {
+	ms := []Machine{
+		{Name: "devbox", Source: "static", State: running, SSH: "devbox", Rex: "devbox", Agents: &Agents{Total: 3},
+			Load: &Load{OS: "linux", CPUs: 8, Load1: 2.1, MemUsed: 12 << 30, MemTotal: 32 << 30}, Settings: defaults},
+		{Name: "cloud-a", Source: "cloud", State: running, SSH: "cloud-a", Rex: "cloud-a", Errors: []string{"no Rex", "upgrade cairn on cloud-a"}},
+		{Name: "cloud-b", Source: "cloud", State: "stopped", Wake: "cloud up b"},
+	}
+	var table strings.Builder
+	if err := Write(&table, ms); err != nil {
+		t.Fatal(err)
+	}
+	want := `NAME     SOURCE  STATE    REX   CPU  LOAD1  MEMORY      AGENTS  BUSY
+devbox   static  running  ok    8    2.10   12.0/32.0G  3       0
+cloud-a  cloud   running  down  -    -      -           -       -
+cloud-b  cloud   stopped  -     -    -      -           -       -
+
+cloud-a: no Rex
+cloud-a: upgrade cairn on cloud-a
+`
+	if table.String() != want {
+		t.Errorf("table:\n%s", table.String())
+	}
+
+	out, err := json.Marshal(ms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = `[{"name":"devbox","source":"static","state":"running","ssh":"devbox","rex":"devbox","load":{"os":"linux","cpus":8,"load1":2.1,"mem_used":12884901888,"mem_total":34359738368},"agents":{"total":3,"busy":0}},` +
+		`{"name":"cloud-a","source":"cloud","state":"running","ssh":"cloud-a","rex":"cloud-a","errors":["no Rex","upgrade cairn on cloud-a"]},` +
+		`{"name":"cloud-b","source":"cloud","state":"stopped","wake":"cloud up b"}]`
+	if string(out) != want {
+		t.Errorf("json: %s", out)
+	}
+}

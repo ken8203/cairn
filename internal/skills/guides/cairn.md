@@ -34,6 +34,8 @@ cairn untick <step>    untick one
 cairn wait [--for <seconds>]
                        block until a worker has news; prints it as one JSON line
 cairn note <text>      append a dated note
+cairn machines [--json]
+                       the machines config.toml names: which are up, how loaded and busy
 ```
 
 `<step>` is a name or a row number. Name the step: numbers shift whenever the hook or

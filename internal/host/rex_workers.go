@@ -31,9 +31,22 @@ type WorkerReport struct {
 
 type rexSession struct {
 	Blocks []struct {
-		Running bool           `json:"running"`
-		Records []WorkerReport `json:"records"`
+		Running   bool        `json:"running"`
+		Processes []rexOwner  `json:"processes"`
+		Records   []rexRecord `json:"records"`
 	} `json:"blocks"`
+}
+
+type rexRecord struct {
+	WorkerReport
+	// Owner is the terminal's foreground process when the report arrived, nil if Rex
+	// couldn't tell. Rex says to compare the name too, since pids are reused.
+	Owner *rexOwner `json:"owner"`
+}
+
+type rexOwner struct {
+	PID  int    `json:"pid"`
+	Name string `json:"name"`
 }
 
 // idle ranks lowest, as does a state not listed, which Rex says to read as idle.
@@ -44,7 +57,52 @@ func RexWorkers(server string, names []string) (map[string]WorkerStatus, error) 
 	if err != nil {
 		return nil, err
 	}
-	out, err := cli(rexWorkersLua, rexBin(), "-S", server, "do", "-", "--all", "--args", string(args))
+	sessions, err := rexSessions(server, "--args", string(args))
+	if err != nil {
+		return nil, err
+	}
+	got := map[string]WorkerStatus{}
+	for _, name := range names {
+		if s, ok := sessions[name]; ok {
+			got[name] = s.status()
+		} else {
+			got[name] = WorkerStatus{State: "gone"}
+		}
+	}
+	return got, nil
+}
+
+// An agent is a terminal whose running program reports program status, which any program
+// can; it is busy while one of its reports is working or blocked. Rex keeps a done or
+// error report after its program ends, as in a shell whose agent has quit, so a report
+// counts only while its owner is there.
+func RexAgents(server string) (total, busy int, err error) {
+	sessions, err := rexSessions(server)
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, s := range sessions {
+		for _, b := range s.Blocks {
+			if !b.Running {
+				continue
+			}
+			live := slices.DeleteFunc(b.Records, func(r rexRecord) bool {
+				return r.Owner != nil && !slices.Contains(b.Processes, *r.Owner)
+			})
+			if len(live) == 0 {
+				continue
+			}
+			total++
+			if slices.ContainsFunc(live, func(r rexRecord) bool { return r.State == "working" || r.State == "blocked" }) {
+				busy++
+			}
+		}
+	}
+	return total, busy, nil
+}
+
+func rexSessions(server string, args ...string) (map[string]rexSession, error) {
+	out, err := cli(rexWorkersLua, rexBin(), append([]string{"-S", server, "do", "-", "--all"}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -54,15 +112,7 @@ func RexWorkers(server string, names []string) (map[string]WorkerStatus, error) 
 	if err := json.Unmarshal(out, &res); err != nil {
 		return nil, fmt.Errorf("rex %s: %w", server, err)
 	}
-	got := map[string]WorkerStatus{}
-	for _, name := range names {
-		if s, ok := res.Sessions[name]; ok {
-			got[name] = s.status()
-		} else {
-			got[name] = WorkerStatus{State: "gone"}
-		}
-	}
-	return got, nil
+	return res.Sessions, nil
 }
 
 func pressing(a, b WorkerReport) int {
@@ -80,14 +130,13 @@ func (s rexSession) status() WorkerStatus {
 	running := false
 	var live, left []WorkerReport
 	for _, b := range s.Blocks {
-		if b.Running {
-			running = true
-			live = append(live, b.Records...)
-			continue
-		}
+		running = running || b.Running
 		for _, r := range b.Records {
-			if r.State == "done" || r.State == "error" {
-				left = append(left, r)
+			switch {
+			case b.Running:
+				live = append(live, r.WorkerReport)
+			case r.State == "done" || r.State == "error":
+				left = append(left, r.WorkerReport)
 			}
 		}
 	}

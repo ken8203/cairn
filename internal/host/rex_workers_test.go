@@ -20,18 +20,21 @@ func fakeRex(t *testing.T, reply string) (dir string, log func() []string) {
 	return dir, log
 }
 
+func record(state, msg string, minute int) string {
+	return `{"app":"a","state":"` + state + `","msg":"` + msg + `","updated_at":"` + at(minute).Format(time.RFC3339) + `"}`
+}
+
+func running(records ...string) string {
+	if len(records) == 0 {
+		return `{"running":true}`
+	}
+	return `{"running":true,"records":[` + strings.Join(records, ",") + `]}`
+}
+
+func session(blocks ...string) string { return `{"blocks":[` + strings.Join(blocks, ",") + `]}` }
+
 func TestRexWorkers(t *testing.T) {
 	clearEnv(t)
-	record := func(state, msg string, minute int) string {
-		return `{"app":"a","state":"` + state + `","msg":"` + msg + `","updated_at":"` + at(minute).Format(time.RFC3339) + `"}`
-	}
-	running := func(records ...string) string {
-		if len(records) == 0 {
-			return `{"running":true}`
-		}
-		return `{"running":true,"records":[` + strings.Join(records, ",") + `]}`
-	}
-	session := func(blocks ...string) string { return `{"blocks":[` + strings.Join(blocks, ",") + `]}` }
 
 	tests := []struct {
 		name, session string
@@ -103,18 +106,18 @@ func TestRexWorkersFailing(t *testing.T) {
 
 func TestRexWorkerReports(t *testing.T) {
 	clearEnv(t)
-	record := func(fields, minute string) string {
+	report := func(fields, minute string) string {
 		return `{` + fields + `,"updated_at":"2026-12-01T10:0` + minute + `:00Z"}`
 	}
 	reply := `{"sessions":{
 		"w":{"blocks":[
-			{"running":true,"records":[` + record(`"state":"working","app":"claude-code"`, "5") + `,` +
-		record(`"state":"done","app":"delegate","id":"task","title":"partial","msg":"half"`, "4") + `,` +
-		record(`"state":"blocked","kind":"permission","msg":"run it?"`, "3") + `]},
-			{"running":false,"records":[` + record(`"state":"blocked","kind":"question","msg":"stale"`, "9") + `,` +
-		record(`"state":"working"`, "9") + `,` + record(`"state":"idle"`, "9") + `,` +
-		record(`"state":"error","msg":"build broke"`, "2") + `]}]},
-		"over":{"blocks":[{"running":false,"records":[` + record(`"state":"done","msg":"bye"`, "1") + `]}]}
+			{"running":true,"records":[` + report(`"state":"working","app":"claude-code"`, "5") + `,` +
+		report(`"state":"done","app":"delegate","id":"task","title":"partial","msg":"half"`, "4") + `,` +
+		report(`"state":"blocked","kind":"permission","msg":"run it?"`, "3") + `]},
+			{"running":false,"records":[` + report(`"state":"blocked","kind":"question","msg":"stale"`, "9") + `,` +
+		report(`"state":"working"`, "9") + `,` + report(`"state":"idle"`, "9") + `,` +
+		report(`"state":"error","msg":"build broke"`, "2") + `]}]},
+		"over":{"blocks":[{"running":false,"records":[` + report(`"state":"done","msg":"bye"`, "1") + `]}]}
 	}}`
 	fakeRex(t, reply)
 	got, err := RexWorkers("devbox", []string{"w", "over"})
@@ -139,5 +142,36 @@ func TestRexWorkerReports(t *testing.T) {
 	}
 	if over := got["over"]; over.State != "exited" || over.Message != "" || !over.Since.IsZero() {
 		t.Errorf("over: %+v", over)
+	}
+}
+
+func TestRexAgents(t *testing.T) {
+	clearEnv(t)
+	is := func(state string) string { return record(state, "", 0) }
+	by := func(pid, name, state string) string {
+		return `{"state":"` + state + `","updated_at":"2026-12-01T10:00:00Z","owner":{"pid":` + pid + `,"name":"` + name + `"}}`
+	}
+	shell := func(records ...string) string {
+		return `{"running":true,"processes":[{"pid":1,"name":"bash"},{"pid":2,"name":"vim"}],"records":[` + strings.Join(records, ",") + `]}`
+	}
+	dir, log := fakeRex(t, `{"sessions":{
+		"a":`+session(running(is("working"), is("working")), running(is("done"), is("blocked")))+`,
+		"":`+session(running(is("done")), running(is("idle")), running(is("error")))+`,
+		"shell":`+session(running(), `{"running":false,"records":[`+is("working")+`]}`)+`,
+		"left":`+session(shell(by("7", "claude", "done"), by("8", "codex", "working")), shell(by("2", "claude", "error")))+`,
+		"there":`+session(shell(by("7", "claude", "working"), by("2", "vim", "done")))+`,
+		"empty":{}}}`)
+	total, busy, err := RexAgents("devbox")
+	if err != nil || total != 6 || busy != 2 {
+		t.Errorf("RexAgents = %d, %d, %v", total, busy, err)
+	}
+	wantLog(t, log(), "rex -S devbox do - --all")
+	if b, _ := os.ReadFile(filepath.Join(dir, "stdin")); string(b) != rexWorkersLua {
+		t.Errorf("rex read %q", b)
+	}
+
+	fakeCLIs(t, map[string]string{"rex": "echo 'Error: connecting to Rex server' >&2; exit 1"})
+	if _, _, err := RexAgents("devbox"); err == nil {
+		t.Error("an unreachable server answered")
 	}
 }
