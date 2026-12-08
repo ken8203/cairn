@@ -14,7 +14,7 @@ import (
 
 // protocol is the version of the `cairn __machine` ops. Raise it when a change would
 // make either end misread the other.
-const protocol = 2
+const protocol = 3
 
 type version struct {
 	Protocol int `json:"protocol"`
@@ -50,8 +50,12 @@ func Serve(args []string, r io.Reader, w io.Writer) error {
 		out, err = serve(r, put)
 	case "clear":
 		out, err = serve(r, clearSignal)
+	case "collect":
+		out, err = serve(r, collect)
+	case "clean":
+		out, err = serve(r, clean)
 	default:
-		return errors.New("usage: cairn __machine version | load | prepare | mailbox | put | clear")
+		return errors.New("usage: cairn __machine version | load | prepare | mailbox | put | clear | collect | clean")
 	}
 	if err != nil {
 		return err
@@ -104,7 +108,7 @@ func (m Machine) run(timeout time.Duration, op string, in, out any) error {
 			return err
 		}
 	}
-	b, err := output(timeout, stdin, "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", m.SSH, "--", m.Cairn, "__machine", op)
+	b, err := output(timeout, "", stdin, "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", m.SSH, "--", m.Cairn, "__machine", op)
 	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		switch {
 		case exit.ExitCode() == exitSSH:
@@ -124,10 +128,11 @@ func (m Machine) run(timeout time.Duration, op string, in, out any) error {
 	return nil
 }
 
-func output(timeout time.Duration, stdin []byte, name string, args ...string) ([]byte, error) {
+func output(timeout time.Duration, dir string, stdin []byte, name string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
 	cmd.Stdin = bytes.NewReader(stdin)
 	// Nobody is there to answer git's password prompt.
 	cmd.Env = append(cmd.Environ(), "GIT_TERMINAL_PROMPT=0")

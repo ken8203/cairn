@@ -59,7 +59,7 @@ func clearSignal(s signalled) (struct{}, error) {
 // writeTerminal writes to the terminal of pid or of its nearest ancestor with one: the
 // shell an agent runs a command in has none, while the agent does.
 func writeTerminal(pid int, record string) error {
-	table, err := output(sshTimeout, nil, "ps", "-A", "-o", "pid=,ppid=,tty=")
+	table, err := output(sshTimeout, "", nil, "ps", "-A", "-o", "pid=,ppid=,tty=")
 	if err != nil {
 		return fmt.Errorf("ps: %w", err)
 	}

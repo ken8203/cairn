@@ -119,7 +119,7 @@ func newMachine(e Entry, source, state string, outer Settings) Machine {
 }
 
 func (p Pool) list(dispatch Settings) ([]Machine, error) {
-	out, err := output(listTimeout, nil, "sh", "-c", p.List)
+	out, err := output(listTimeout, "", nil, "sh", "-c", p.List)
 	if err != nil {
 		return nil, err
 	}

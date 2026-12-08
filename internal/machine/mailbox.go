@@ -19,6 +19,12 @@ import (
 // out, the report coming back, and .task.json. A task on a branch also has the worktree
 // <clone>.<task>, whose branch starts at refs/delegate/<task> in the clone.
 
+const (
+	// ReportFile is the worker's to write, RecordFile cairn's.
+	ReportFile = "REPORT.md"
+	RecordFile = ".task.json"
+)
+
 var taskPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 
 func CheckTask(task string) error {
@@ -32,7 +38,7 @@ func baseRef(task string) string { return "refs/delegate/" + task }
 
 func Worktree(clone, task string) string { return clone + "." + task }
 
-// Record is a task's .task.json.
+// Record is a task's .task.json, which its worker can write too.
 type Record struct {
 	Repo   string `json:"repo"`
 	Clone  string `json:"clone"`
@@ -109,15 +115,19 @@ func (m Checked) ClearSignal(pid int) error {
 
 // PushBase sends a commit of the local repo to a clone on the machine as the task's base.
 func (m Machine) PushBase(repo, clone, commit, task string) error {
-	to := m.SSH + ":" + clone
-	if strings.HasPrefix(m.SSH, "ssh://") {
-		to = strings.TrimSuffix(m.SSH, "/") + clone
-	}
-	_, err := output(gitTimeout, nil, "git", "-C", repo, "push", "-q", "--no-verify", to, "+"+commit+":"+baseRef(task))
+	_, err := output(gitTimeout, "", nil, "git", "-C", repo, "push", "-q", "--no-verify", m.URL(clone), "+"+commit+":"+baseRef(task))
 	if err != nil {
 		return fmt.Errorf("git push to %s: %w", m.Name, err)
 	}
 	return nil
+}
+
+// URL is the git address of a repo at an absolute path on the machine.
+func (m Machine) URL(repo string) string {
+	if strings.HasPrefix(m.SSH, "ssh://") {
+		return strings.TrimSuffix(m.SSH, "/") + repo
+	}
+	return m.SSH + ":" + repo
 }
 
 func expand(p string) (string, error) {
@@ -149,14 +159,20 @@ func exists(box string) error {
 	return fmt.Errorf("mailbox %s already exists", box)
 }
 
-// Git is the trimmed stdout of git run in dir. It gets less time than a coordinator waits
-// for an op, so the machine's own error gets back.
+// Git is the trimmed stdout of git run in dir.
 func Git(dir string, args ...string) (string, error) {
-	out, err := output(gitTimeout-time.Minute, nil, "git", append([]string{"-C", dir}, args...)...)
+	out, err := GitOutput(dir, args...)
+	return strings.TrimSpace(out), err
+}
+
+// GitOutput is git's stdout as it is. git gets less time than a coordinator waits for an
+// op, so the machine's own error gets back.
+func GitOutput(dir string, args ...string) (string, error) {
+	out, err := output(gitTimeout-time.Minute, "", nil, "git", append([]string{"-C", dir}, args...)...)
 	if err != nil {
 		return "", fmt.Errorf("git %s in %s: %w", args[0], dir, err)
 	}
-	return strings.TrimSpace(string(out)), nil
+	return string(out), nil
 }
 
 func prepare(p Plan) (Places, error) {
@@ -238,7 +254,7 @@ func fill(box string, b Box) error {
 	if err != nil {
 		return err
 	}
-	for _, f := range append(b.Files, File{Name: ".task.json", Mode: 0o644, Data: append(record, '\n')}) {
+	for _, f := range append(b.Files, File{Name: RecordFile, Mode: 0o644, Data: append(record, '\n')}) {
 		if err := write(box, f); err != nil {
 			return err
 		}

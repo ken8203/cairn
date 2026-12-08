@@ -75,7 +75,7 @@ echo '{"sessions":{"w":{"blocks":[{"running":true,"records":[{"state":"working",
 	if got := run("machines", "--json"); !strings.Contains(got, `"agents":{"total":1,"busy":1}}]`) || !strings.Contains(got, `"load":{"os":"`) {
 		t.Errorf("--json = %s", got)
 	}
-	if got := run("__machine", "version"); got != "{\"protocol\":2}\n" {
+	if got := run("__machine", "version"); got != "{\"protocol\":3}\n" {
 		t.Errorf("version = %q", got)
 	}
 }
