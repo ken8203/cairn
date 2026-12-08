@@ -8,6 +8,7 @@ use; this picks up where it stops.
 - [Workers](#workers)
 - [Waiting for workers](#waiting-for-workers)
 - [Machines](#machines)
+- [Dispatching workers](#dispatching-workers)
 - [Sessions](#sessions)
 - [State](#state)
 - [Folders](#folders)
@@ -97,7 +98,9 @@ ones left out.
 ## Workers
 
 A worker step follows an agent working somewhere else, in the Rex session labelled
-`<name>` on `<host>`, a `rex hosts` label or a Rex server's address:
+`<name>` on `<host>`. `<host>` is a [machine](#machines), whose `rex` says which server it
+is, else a `rex hosts` label or a Rex server's address.
+[`cairn worker start`](#dispatching-workers) adds such a step:
 
 ```markdown
 - [ ] worker devbox/checkout-ios
@@ -106,6 +109,10 @@ A worker step follows an agent working somewhere else, in the Rex session labell
 The line must read exactly so, with `<host>` and `<name>` made of letters, digits, `.`,
 `_` and `-`; anything else is a text step. A worker step is done only when you tick it with
 `cairn done <host>/<name>`: what its agent reports never ticks it.
+
+For a machine a [pool](#pools) lists, cairn keeps what the pool said in `cache/rex.json`
+and asks it again after five minutes, so a status doesn't wait on the pool's command each
+time.
 
 Its status comes from Rex program status, which any program can report on its terminal
 (OSC 7501). cairn asks each host about all its workers on the trail at once, running a Lua
@@ -194,8 +201,8 @@ Reporting an outcome records it on the trail:
 - a `blocked` with a message appends the note `<name> asks: <message>`.
 
 Nothing else is recorded, and the worker step is not ticked: `cairn done <host>/<name>`
-once you are finished with the worker. cairn only watches; it never sends a worker input, starts one or
-ends one.
+once you are finished with the worker. `cairn wait` only watches; it never sends a worker
+input, starts one or ends one.
 
 ## Machines
 
@@ -231,12 +238,14 @@ wrap = ["nice", "-n", "10"]
 | `root` | all three | the folder its repos are in, `~` being its home; `~/code` if left out |
 | `wrap` | all three | a command prefix its agents run under; none if left out |
 | `logins` | all three | the logins its agents need, as paths in the home folder |
-| `args` | `[agents.<name>]` | the arguments an agent starts with |
+| `args` | `[agents.<name>]` | the arguments an agent starts with, [see below](#dispatching-workers) |
+| `prompt` | `[dispatch]` | a new worker's first turn, [see below](#dispatching-workers) |
 
 "All three" are `[dispatch]`, `[[machines]]` and `[[pools]]`: a machine's own key wins over
 its pool's, which wins over `[dispatch]`'s, and `wrap = []` or `logins = []` wins with
-nothing. `root`, `wrap`, `logins` and `[agents]` say how workers run, which
-`cairn machines` doesn't use. A key cairn doesn't know is an error.
+nothing. `root`, `wrap`, `logins`, `prompt` and `[agents]` say how
+[workers](#dispatching-workers) run, which `cairn machines` doesn't use; nothing uses
+`logins` yet. A key cairn doesn't know is an error.
 
 ### Pools
 
@@ -279,9 +288,11 @@ Every `[[machines]]` entry counts as `running`. cairn asks all the running machi
   counts it.
 
 `cairn __machine <op>` is cairn talking to cairn, one JSON line an op: `version` prints
-`{"protocol":1}` and `load` prints `{"os","cpus","load1","mem_used","mem_total"}`. cairn
+`{"protocol":2}` and `load` prints `{"os","cpus","load1","mem_used","mem_total"}`. cairn
 asks for the version first. When the machine's is older it reports
-`upgrade cairn on <machine>`, and when it is newer, `upgrade cairn here`.
+`upgrade cairn on <machine>`, and when it is newer, `upgrade cairn here`. The ops
+[`cairn worker`](#dispatching-workers) uses, `prepare`, `mailbox`, `put` and `clear`, read
+their input as JSON on stdin, so nothing you give it passes through the machine's shell.
 
 ### Output
 
@@ -312,6 +323,132 @@ it can't read.
 - `wake` is the pool's; `errors` is a list of what went wrong. Both are left out when empty.
 
 Fields may be added; existing ones keep their meaning.
+
+## Dispatching workers
+
+`cairn worker` starts an agent on one of your [machines](#machines) and gives it turns. The
+worker is a Rex session on the machine's server, named after its task, and a
+[worker step](#workers) on the trail.
+
+```
+cairn worker start <task> --brief <dir> --model <m> --effort <e> [--machine auto|<name>]
+                   [--kind <agent>] [--repo <dir> [--clone <path>] [--branch <b> [--base <rev>]]]
+cairn worker read <task> [--machine <name>]
+cairn worker followup <task> <review-N.md> [--machine <name>]
+cairn worker reply <task> <text> [--machine <name>]
+cairn worker signal done|partial|blocked <message>
+```
+
+A machine needs cairn, Rex, git, and the agent on the `PATH` of a login shell. For a task in
+a repo it also needs a main clone of it, which cairn never makes, whose `origin` it can
+fetch without a prompt. For Claude Code that clone must be trusted: run `claude` there once.
+
+### The agent's command
+
+Rex runs `<wrap…> <kind> <args…> <prompt>`. `<kind>` is the program, `args` its
+`[agents.<kind>]` arguments with `{model}` and `{effort}` filled in, and `wrap` the
+machine's prefix, such as one that caps its memory. These two kinds are built in, and your
+`args` replace theirs; any other kind needs its own section.
+
+```toml
+[agents.claude]
+args = ["--permission-mode", "auto", "--model", "{model}", "--effort", "{effort}"]
+
+[agents.codex]
+args = ["--approve-for-me", "-m", "{model}", "-c", "model_reasoning_effort={effort}"]
+
+[dispatch]
+prompt = "Read {brief} and follow it."
+```
+
+`prompt` is the default shown. It must hold `{brief}`, which becomes the absolute path of
+the task's `brief.md` on the machine.
+
+### The mailbox
+
+```
+<root>/
+  <repo>/                the main clone
+  <repo>.<task>/         the worktree of a task with --branch
+  delegate/<task>/       the mailbox
+    brief.md             and everything else in the --brief folder
+    review-<n>.md        each followup
+    REPORT.md            written by the worker, when its brief asks for one
+    .task.json           {"repo","clone","branch","base","kind","model","effort","cwd"}
+```
+
+`refs/delegate/<task>` in the clone marks the commit a task's branch started from. In
+`.task.json`, `repo` is the folder on your computer, and `base` that commit; the keys a task
+has no use for are empty.
+
+### Starting
+
+`<task>` matches `[a-z][a-z0-9_-]{0,31}`. cairn refuses one the trail already has a worker
+for, ticked or not, or the machine already has a mailbox or a Rex session for: Rex would let
+a second session take the name, and `cairn wait` couldn't tell them apart.
+
+| Option | Meaning |
+| --- | --- |
+| `--brief` | a folder holding `brief.md`; all its files are copied to the mailbox, and it may hold no links |
+| `--machine` | a machine's name, or `auto`, the default |
+| `--kind` | the agent; `claude` inside Claude Code (`$CLAUDECODE`), else required. A Codex (`$CODEX_THREAD_ID`) has to pass it, even one launched from Claude Code |
+| `--repo` | a repo on your computer; the worker starts in the machine's clone of it |
+| `--clone` | where that clone is, an absolute path or `~/…` (quote the `~`); else `<root>/<name of origin>` |
+| `--branch` | a new branch for the task, in a worktree of the clone |
+| `--base` | the commit it starts at, `HEAD` of `--repo` if left out |
+
+Without `--repo` the worker starts in its mailbox. The base commit needn't be on `origin`:
+the clone takes it from its own fetch when it can, else cairn pushes it there over ssh.
+
+`auto` takes, of the running machines whose Rex answers and whose load is known, the one
+with the fewest busy agents, then the lowest load per CPU, then the most free memory. When
+that machine's cairn speaks another protocol, it takes the next.
+
+The step `worker <machine>/<task>` goes on the session's trail. A session without one gets
+the trail named after the task, as [`cairn use`](#sessions) would attach it. cairn then
+waits up to 30 seconds for the agent to report `working`, `blocked`, `done` or `error` as
+Rex program status, and prints:
+
+```json
+{"machine":"devbox","cwd":"/home/me/code/api.checkout-ios","trail":"checkout-v2","status":"working"}
+```
+
+A worker that stays silent, as one held at a trust prompt, or that exits, is an error; it is
+on the trail by then, and `cairn worker read` shows why. A start that fails earlier adds
+nothing to the trail. If Rex itself can't start the session, the mailbox, and the worktree
+and branch of a `--branch` task, are left on the machine, and the error says to remove them.
+A session that is there although Rex reported an error counts as started.
+
+### Reading and answering
+
+These find the task's machine on its worker step of the session's own trail, an unticked
+one first; `--machine` names it instead.
+
+- `read` prints the last 120 lines of the worker's screen.
+- `followup` copies a file named `review-<n>.md` into the mailbox and submits `Read <path>
+  and address it. Update REPORT.md, then signal again.`
+- `reply` submits your text, and notes `<task> answered: <its first line>`, up to 200
+  characters, on the session's trail.
+
+`followup` and `reply` first clear the worker's last signal, so the next one is this
+round's. They wait up to 30 seconds for the agent's next report, and print its state, as
+`{"status":"working"}`. A worker that has exited or whose session is gone is an error.
+
+### Signalling
+
+A worker reports its outcome from any shell it runs:
+
+```sh
+cairn worker signal done "https://github.com/acme/api/pull/121 @ 3f2a1c9: checks pass"
+cairn worker signal partial "the Android half still fails; see REPORT.md"
+cairn worker signal blocked "which base branch, main or release-1.4?"
+```
+
+It writes a program status record to the terminal of its nearest parent process that has
+one, which is the agent's, on Linux and macOS: `ESC ] 7501 ;
+state=done:app=delegate:id=task:title=<outcome>:msg=<message> ESC \`, title and message in
+base64, and `state=blocked:kind=question` for `blocked`. [`cairn wait`](#waiting-for-workers)
+picks it up. It needs no config, prints nothing, and takes no empty message.
 
 ## Sessions
 
@@ -369,6 +506,7 @@ All of cairn's state lives in `${CAIRN_HOME:-~/.cairn}`:
   hooked/<session>                     empty: this agent session ran cairn's SessionStart hook
   cache/prs/<owner>/<repo>/<n>.json    PR state from GitHub
   cache/workers/<host>/<name>.json     worker status from Rex
+  cache/rex.json                       the Rex server of each machine a pool listed
   cache/reported/<trail>.json          the worker outcomes `cairn wait` has reported
 ```
 
