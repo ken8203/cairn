@@ -41,6 +41,7 @@ type Rex struct {
 	Agents func(server string) (total, busy int, err error)
 	// Sessions are the ids of the sessions labelled so.
 	Sessions func(server, label string) ([]string, error)
+	Kill     func(server string, ids []string) error
 	New      func(server, session, cwd string, command []string) error
 	// Agent is the worker's terminal in that session, its state from any report but the
 	// worker's signal.
@@ -143,11 +144,7 @@ func (d Dispatcher) Start(j Job, current string, bind func(trail string) error) 
 	if err := d.Rex.New(m.Rex, j.Task, cwd, command); err != nil {
 		// The answer can be lost after the server has started the session.
 		if ids, _ := d.Rex.Sessions(m.Rex, j.Task); len(ids) == 0 {
-			left := places.Mailbox
-			if j.Branch != "" {
-				left += ", the worktree " + cwd + " and the branch " + j.Branch
-			}
-			return Started{}, fmt.Errorf("%w; check that %s has no Rex session %s, then remove %s there before starting it again", err, m.Name, j.Task, left)
+			return Started{}, fmt.Errorf("%w; run `cairn worker clean %s --machine %s`, then start it again", err, j.Task, m.Name)
 		}
 	}
 

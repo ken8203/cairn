@@ -46,14 +46,18 @@ type fixture struct {
 	down       string
 	screen     string
 	captureErr error
+	onKill     func()
 }
 
 func newFixture(t *testing.T, config string) *fixture {
 	t.Helper()
 	dir := t.TempDir()
-	// ssh -o BatchMode=yes -o ConnectTimeout=10 <destination> -- <cairn> __machine <op>
+	// ssh -o BatchMode=yes -o ConnectTimeout=10 <destination> -- <cairn> __machine <op>,
+	// or git's own call for a fetch.
 	ssh := `#!/bin/sh
 dir=${0%/*}
+for last; do :; done
+case $last in git-upload-pack*) exec sh -c "$last" ;; esac
 echo "$5 $9" >> "$dir/ssh.log"
 cat > "$dir/$9.in"
 case "$5 $9" in
@@ -63,6 +67,9 @@ case "$5 $9" in
 *' prepare') cat "$dir/places" 2>/dev/null || echo '{"mailbox":"/m/code/delegate/fix"}' ;;
 *' put') echo '{"path":"/m/code/delegate/fix/review-2.md"}' ;;
 *' mailbox' | *' clear') echo '{}' ;;
+*' has') cat "$dir/has" 2>/dev/null || echo '{"task":true}' ;;
+*' collect') cat "$dir/mail" 2>/dev/null || { echo 'cairn: no REPORT.md in /m/code/delegate/fix' >&2; exit 1; } ;;
+*' clean') echo '{"did":["removed the worktree /m/code/api.fix","kept the branch \\u001b[2Jfeat: no merged PR"]}' ;;
 *) exit 255 ;;
 esac
 `
@@ -88,6 +95,13 @@ esac
 					return nil, errors.New("no server")
 				}
 				return f.sessions, nil
+			},
+			Kill: func(server string, ids []string) error {
+				f.calls = append(f.calls, fmt.Sprintf("kill %s %q", server, ids))
+				if f.onKill != nil {
+					f.onKill()
+				}
+				return nil
 			},
 			New: func(server, session, cwd string, command []string) error {
 				f.calls = append(f.calls, fmt.Sprintf("new %s %s %s %q", server, session, cwd, command))
@@ -274,7 +288,7 @@ func TestStartTrail(t *testing.T) {
 		j := f.job()
 		j.Repo, j.Clone, j.Branch = repo, "/m/code/api", "feat/fix"
 		_, err := f.Start(j, "", noBind)
-		if want := "full; check that devbox has no Rex session fix, then remove /m/code/delegate/fix, the worktree /m/code/api.fix and the branch feat/fix there before starting it again"; err == nil || err.Error() != want {
+		if want := "full; run `cairn worker clean fix --machine devbox`, then start it again"; err == nil || err.Error() != want {
 			t.Errorf("start: %v", err)
 		}
 	})
@@ -282,7 +296,7 @@ func TestStartTrail(t *testing.T) {
 		f := newFixture(t, devbox)
 		f.newErr = errors.New("rex new on devbox-rex: full")
 		_, err := f.Start(f.job(), "", noBind)
-		if want := "rex new on devbox-rex: full; check that devbox has no Rex session fix, then remove /m/code/delegate/fix there before starting it again"; err == nil || err.Error() != want {
+		if want := "rex new on devbox-rex: full; run `cairn worker clean fix --machine devbox`, then start it again"; err == nil || err.Error() != want {
 			t.Errorf("start: %v", err)
 		}
 		if f.trail("fix") != "" {
