@@ -38,12 +38,14 @@ type fixture struct {
 	dir    string
 	agents []Agent
 	calls  []string
-	// taken says Rex has a session of the task's name, and starts that New makes one even
-	// when it fails.
-	taken, starts bool
-	newErr        error
-	down          string
-	screen        string
+	// sessions are the ids of those labelled with the task, and starts says New makes one
+	// even when it fails.
+	sessions   []string
+	starts     bool
+	newErr     error
+	down       string
+	screen     string
+	captureErr error
 }
 
 func newFixture(t *testing.T, config string) *fixture {
@@ -85,14 +87,13 @@ esac
 				if server == f.down {
 					return nil, errors.New("no server")
 				}
-				if f.taken {
-					return []string{"session:s1"}, nil
-				}
-				return nil, nil
+				return f.sessions, nil
 			},
 			New: func(server, session, cwd string, command []string) error {
 				f.calls = append(f.calls, fmt.Sprintf("new %s %s %s %q", server, session, cwd, command))
-				f.taken = f.starts
+				if f.starts {
+					f.sessions = []string{"session:s1"}
+				}
 				return f.newErr
 			},
 			Agent: func(server, session string) (Agent, bool, error) {
@@ -109,7 +110,7 @@ esac
 				f.calls = append(f.calls, strings.Join([]string{"send", server, session, block, text}, " "))
 				return nil
 			},
-			Capture: func(server, session string) (string, error) { return f.screen, nil },
+			Capture: func(server, session string) (string, error) { return f.screen, f.captureErr },
 		},
 	}
 	return f
@@ -146,6 +147,18 @@ name = "devbox"
 rex = "devbox-rex"
 wrap = ["nice", "-n", "5"]
 `
+
+func TestReadGone(t *testing.T) {
+	f := newFixture(t, devbox)
+	f.captureErr = errors.New("rex capture on devbox-rex: session not found")
+	if _, err := f.Read("devbox", "fix"); err == nil || err.Error() != "no worker fix on devbox" {
+		t.Errorf("read of a gone session: %v", err)
+	}
+	f.sessions = []string{"session:s1", "session:s2"}
+	if _, err := f.Read("devbox", "fix"); !errors.Is(err, f.captureErr) {
+		t.Errorf("read of a session Rex can't capture: %v", err)
+	}
+}
 
 func TestStartRefuses(t *testing.T) {
 	f := newFixture(t, devbox)
@@ -338,7 +351,7 @@ list = """echo '[
 		}
 	}
 	// Rex lets two sessions share a label, and `cairn wait` goes by it.
-	f.taken = true
+	f.sessions = []string{"session:s1"}
 	for _, name := range []string{"", "devbox"} {
 		f.down = ""
 		j := f.job()

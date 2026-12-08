@@ -175,6 +175,9 @@ func (d Dispatcher) Read(host, task string) (string, error) {
 	}
 	screen, err := d.Rex.Capture(m.Rex, task)
 	if err != nil {
+		if ids, listErr := d.Rex.Sessions(m.Rex, task); listErr == nil && len(ids) == 0 {
+			return "", noWorker(task, m.Name)
+		}
 		return "", err
 	}
 	lines := strings.Split(strings.TrimRight(screen, "\n"), "\n")
@@ -358,11 +361,15 @@ func (d Dispatcher) running(m machine.Checked, task string) (Agent, error) {
 	case err != nil:
 		return agent, err
 	case !found:
-		return agent, fmt.Errorf("no worker %s on %s", task, m.Name)
+		return agent, noWorker(task, m.Name)
 	case agent.PID == 0:
 		return agent, exited(task)
 	}
 	return agent, nil
+}
+
+func noWorker(task, host string) error {
+	return fmt.Errorf("no worker %s on %s", task, host)
 }
 
 func exited(task string) error {
