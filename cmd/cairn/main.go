@@ -253,7 +253,7 @@ func run(app ui.App, args []string) error {
 	case "machines":
 		return machinesCmd(filepath.Join(sessions.Dir, "config.toml"), args[1:])
 	case "__machine":
-		return machine.Serve(args[1:], os.Stdout)
+		return machine.Serve(args[1:], os.Stdin, os.Stdout)
 	case "edit":
 		name := arg(1)
 		if name == "" && key() != "" {
