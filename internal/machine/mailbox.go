@@ -230,6 +230,10 @@ func prepare(p Plan) (Places, error) {
 	return places, nil
 }
 
+// Claude Code writes ~/.claude.json with JavaScript, which keeps a string cut
+// mid-character.
+var claudeJSON = []json.Options{jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true)}
+
 // trusted reports whether Claude Code's folder trust prompt was accepted for the clone,
 // which its worktrees take over.
 func trusted(clone string) bool {
@@ -243,9 +247,7 @@ func trusted(clone string) bool {
 			Trusted bool `json:"hasTrustDialogAccepted"`
 		} `json:"projects"`
 	}
-	// Claude Code writes the file with JavaScript, which keeps a string cut mid-character.
-	lenient := []json.Options{jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true)}
-	return err == nil && json.Unmarshal(b, &config, lenient...) == nil && config.Projects[clone].Trusted
+	return err == nil && json.Unmarshal(b, &config, claudeJSON...) == nil && config.Projects[clone].Trusted
 }
 
 func createMailbox(b Box) (struct{}, error) {

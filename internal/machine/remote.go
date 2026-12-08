@@ -60,8 +60,20 @@ func Serve(args []string, r io.Reader, w io.Writer) error {
 		out, err = serve(r, scan)
 	case "prune":
 		out, err = serve(r, prune)
+	case "survey":
+		out, err = serve(r, survey)
+	case "pack":
+		return pack(r, w)
+	case "unpack":
+		return unpack(r)
+	case "clone":
+		out, err = serve(r, cloneRepo)
+	case "trust":
+		out, err = serve(r, trustFolders)
+	case "tools":
+		out, err = serve(r, tools)
 	default:
-		return errors.New("usage: cairn __machine version | load | prepare | mailbox | put | clear | has | collect | clean | scan | prune")
+		return errors.New("usage: cairn __machine version | load | prepare | mailbox | put | clear | has | collect | clean | scan | prune | survey | pack | unpack | clone | trust | tools")
 	}
 	if err != nil {
 		return err
