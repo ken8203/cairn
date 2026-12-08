@@ -38,7 +38,7 @@ func TestDispatch(t *testing.T) {
 	report := func(file string, second int, extra string) {
 		t.Helper()
 		at := fmt.Sprintf(`"updated_at":"2026-12-01T10:00:0%dZ"`, second)
-		write(file, `{"sessions":{"fix-login":{"windows":[{"label":"delegate","focused_block_id":"block:b1"}],"blocks":[{"session_id":"session:s9","block_id":"block:b1","running":true,"pid":4242,"records":[{"app":"claude-code","state":"working",`+at+`}`+extra+`]}]}}}`)
+		write(file, `{"sessions":{"fix-login":{"windows":[{"session_id":"session:s9","label":"delegate","focused_block_id":"block:b1"}],"blocks":[{"session_id":"session:s9","block_id":"block:b1","running":true,"pid":4242,"records":[{"app":"claude-code","state":"working",`+at+`}`+extra+`]}]}}}`)
 	}
 
 	write("bin/ssh", "#!/bin/sh\nwhile [ \"$1\" = -o ]; do shift 2; done\nshift\n[ \"$1\" != -- ] || shift\nexec sh -c \"$*\"\n")

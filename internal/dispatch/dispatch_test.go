@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -40,13 +41,20 @@ type fixture struct {
 	calls  []string
 	// sessions are the ids of those labelled with the task, and starts says New makes one
 	// even when it fails.
-	sessions   []string
-	starts     bool
+	sessions []string
+	starts   bool
+	// plain says those sessions have no worker window.
+	plain      bool
 	newErr     error
 	down       string
 	screen     string
 	captureErr error
 	onKill     func()
+	// states answers one call each, the last one for good.
+	states  []map[string]machine.Session
+	killErr error
+	// mu guards what machines swept at once both reach.
+	mu sync.Mutex
 }
 
 func newFixture(t *testing.T, config string) *fixture {
@@ -62,7 +70,7 @@ echo "$5 $9" >> "$dir/ssh.log"
 cat > "$dir/$9.in"
 case "$5 $9" in
 'old version') echo '{"protocol":1}' ;;
-*' version') echo '{"protocol":3}' ;;
+*' version') echo '{"protocol":4}' ;;
 *' load') echo '{"cpus":4,"load1":1}' ;;
 *' prepare') cat "$dir/places" 2>/dev/null || echo '{"mailbox":"/m/code/delegate/fix"}' ;;
 *' put') echo '{"path":"/m/code/delegate/fix/review-2.md"}' ;;
@@ -70,6 +78,8 @@ case "$5 $9" in
 *' has') cat "$dir/has" 2>/dev/null || echo '{"task":true}' ;;
 *' collect') cat "$dir/mail" 2>/dev/null || { echo 'cairn: no REPORT.md in /m/code/delegate/fix' >&2; exit 1; } ;;
 *' clean') echo '{"did":["removed the worktree /m/code/api.fix","kept the branch \\u001b[2Jfeat: no merged PR"]}' ;;
+*' scan') cat "$dir/scan" 2>/dev/null || echo '[]' ;;
+*' prune') cat "$dir/prune" 2>/dev/null || { echo 'cairn: disk full' >&2; exit 1; } ;;
 *) exit 255 ;;
 esac
 `
@@ -96,12 +106,37 @@ esac
 				}
 				return f.sessions, nil
 			},
+			Workers: func(server, _ string) ([]string, error) {
+				if server == f.down {
+					return nil, errors.New("no server")
+				}
+				if f.plain {
+					return nil, nil
+				}
+				return f.sessions, nil
+			},
 			Kill: func(server string, ids []string) error {
 				f.calls = append(f.calls, fmt.Sprintf("kill %s %q", server, ids))
 				if f.onKill != nil {
 					f.onKill()
 				}
-				return nil
+				return f.killErr
+			},
+			States: func(server string) (map[string]machine.Session, error) {
+				f.mu.Lock()
+				defer f.mu.Unlock()
+				if server == f.down {
+					return nil, errors.New("no server")
+				}
+				f.calls = append(f.calls, "states "+server)
+				if len(f.states) == 0 {
+					return nil, nil
+				}
+				states := f.states[0]
+				if len(f.states) > 1 {
+					f.states = f.states[1:]
+				}
+				return states, nil
 			},
 			New: func(server, session, cwd string, command []string) error {
 				f.calls = append(f.calls, fmt.Sprintf("new %s %s %s %q", server, session, cwd, command))
@@ -354,7 +389,7 @@ list = """echo '[
 	f.down = "devbox-rex"
 	for name, want := range map[string]string{
 		"devbox": "Rex on devbox is unreachable: no server",
-		"old":    "upgrade cairn on old: it speaks protocol 1, this cairn 3",
+		"old":    "upgrade cairn on old: it speaks protocol 1, this cairn 4",
 		"asleep": "asleep is stopped; wake it with `cloud up asleep`",
 		"nope":   `no machine "nope" in config.toml`,
 	} {

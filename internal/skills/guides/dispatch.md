@@ -78,7 +78,8 @@ cairn worker clean <task>
 ```
 
 It ticks the worker's step, ends its session and removes its worktree. It keeps the
-mailbox, and a branch with commits on it until its PR is merged. Collect first, and have
+mailbox, and a branch with commits on it until its PR is merged. It ends only a session
+with a `delegate` window, so one the user opened under that name stays. Collect first, and have
 the worker commit or delete its stray files while it can still take a turn: uncommitted
 files stop `clean` only after the worker has ended, and then you or the user remove them
 on the machine.
@@ -86,6 +87,22 @@ on the machine.
 Run it too, with `--machine`, to clear up after a `start` of yours that failed partway.
 Not after one refused because the name is taken: that name's task or session may be
 someone else's and still running, and `clean` would end it. Pick another name, or ask.
+
+For what is left behind on the machines, by any session:
+
+```
+cairn prune [--machine <name>]           what it would remove
+cairn prune --apply [--machine <name>]   remove it
+```
+
+It removes only what is finished: worktrees whose PR is merged, workers that reported a day
+ago, mailboxes untouched for 14 days, and branches whose PRs are all merged or closed. The
+tasks it prunes free their names, and it ends only sessions `start` made. It reaches every
+coordinator's tasks, so run `--apply` when the user asks you to clean up.
+
+A `keep` line isn't finished with. A `skip` line is the user's to look at: uncommitted
+files, commits made after the merge or never pushed, a worker still working or blocked, or
+a machine cairn couldn't reach. Tell them what it says, and remove nothing by hand.
 
 ## The brief
 

@@ -54,6 +54,24 @@ func RexIDs(server, label string) ([]string, error) {
 	return ids, nil
 }
 
+func (w rexWindowView) worker() bool { return strings.HasPrefix(w.Label, rexWorkerWindow) }
+
+// RexWorkerIDs are those sessions with the label that have a worker window. Any other
+// session of that label is someone's own.
+func RexWorkerIDs(server, label string) ([]string, error) {
+	sessions, err := rexSessions(server, label)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, w := range sessions[label].Windows {
+		if w.worker() && !slices.Contains(ids, w.Session) {
+			ids = append(ids, w.Session)
+		}
+	}
+	return ids, nil
+}
+
 // RexKill ends sessions and every program in them. By id, since `rex kill` calls a label
 // that is on several sessions ambiguous.
 func RexKill(server string, ids []string) error {
@@ -89,7 +107,7 @@ func RexWorkerAgent(server, name, ignore string) (RexAgent, bool, error) {
 		return RexAgent{}, false, err
 	}
 	s := sessions[name]
-	w := slices.IndexFunc(s.Windows, func(w rexWindowView) bool { return strings.HasPrefix(w.Label, rexWorkerWindow) })
+	w := slices.IndexFunc(s.Windows, rexWindowView.worker)
 	if w < 0 {
 		return RexAgent{}, false, nil
 	}

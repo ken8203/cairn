@@ -35,6 +35,7 @@ type rexSession struct {
 }
 
 type rexWindowView struct {
+	Session string `json:"session_id"`
 	Label   string `json:"label"`
 	Focused string `json:"focused_block_id"`
 }
@@ -81,6 +82,35 @@ func RexWorkers(server string, names []string) (map[string]WorkerStatus, error) 
 	return got, nil
 }
 
+// RexState is the sessions of one label taken together. Worker says one of them has a
+// worker window.
+type RexState struct {
+	State  string
+	Worker bool
+}
+
+// RexStates is of every session of a server, by label, for telling whether one may be
+// ended: working or blocked while any report says so, else as a worker step shows it.
+func RexStates(server string) (map[string]RexState, error) {
+	sessions, err := rexSessions(server)
+	if err != nil {
+		return nil, err
+	}
+	states := map[string]RexState{}
+	for label, s := range sessions {
+		status := s.status()
+		state := RexState{status.State, slices.ContainsFunc(s.Windows, rexWindowView.worker)}
+		// The most pressing first, so blocked is found before working.
+		if i := slices.IndexFunc(status.Reports, func(r WorkerReport) bool { return rexBusy(r.State) }); i >= 0 {
+			state.State = status.Reports[i].State
+		}
+		states[label] = state
+	}
+	return states, nil
+}
+
+func rexBusy(state string) bool { return state == "working" || state == "blocked" }
+
 // An agent is a terminal whose running program reports program status, which any program
 // can; it is busy while one of its reports is working or blocked. Rex keeps a done or
 // error report after its program ends, as in a shell whose agent has quit, so a report
@@ -102,7 +132,7 @@ func RexAgents(server string) (total, busy int, err error) {
 				continue
 			}
 			total++
-			if slices.ContainsFunc(live, func(r rexRecord) bool { return r.State == "working" || r.State == "blocked" }) {
+			if slices.ContainsFunc(live, func(r rexRecord) bool { return rexBusy(r.State) }) {
 				busy++
 			}
 		}

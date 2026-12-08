@@ -14,7 +14,7 @@ import (
 
 // protocol is the version of the `cairn __machine` ops. Raise it when a change would
 // make either end misread the other.
-const protocol = 3
+const protocol = 4
 
 type version struct {
 	Protocol int `json:"protocol"`
@@ -56,8 +56,12 @@ func Serve(args []string, r io.Reader, w io.Writer) error {
 		out, err = serve(r, collect)
 	case "clean":
 		out, err = serve(r, clean)
+	case "scan":
+		out, err = serve(r, scan)
+	case "prune":
+		out, err = serve(r, prune)
 	default:
-		return errors.New("usage: cairn __machine version | load | prepare | mailbox | put | clear | has | collect | clean")
+		return errors.New("usage: cairn __machine version | load | prepare | mailbox | put | clear | has | collect | clean | scan | prune")
 	}
 	if err != nil {
 		return err

@@ -1,6 +1,7 @@
 package host
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -32,6 +33,29 @@ func running(records ...string) string {
 }
 
 func session(blocks ...string) string { return `{"blocks":[` + strings.Join(blocks, ",") + `]}` }
+
+func TestRexStates(t *testing.T) {
+	clearEnv(t)
+	dir, log := fakeRex(t, `{"sessions":{`+
+		`"idle":`+session(running())+`,`+
+		`"done":`+session(running(record("done", "d", 1)))+`,`+
+		`"errored":`+session(running(record("error", "boom", 9), record("working", "", 1)))+`,`+
+		`"asking":`+session(running(record("working", "", 9)), running(record("blocked", "q", 1)))+`,`+
+		`"ended":`+session(`{"running":false,"records":[`+record("done", "d", 1)+`]}`)+`,`+
+		`"opaque":{},`+
+		`"shell":{"windows":[{"label":"shell"}]},`+
+		`"delegated":{"windows":[{"label":"shell"},{"label":"delegate 2"}]}}}`)
+	got, err := RexStates("devbox")
+	// An error report must not hide a program still working beside it.
+	want := map[string]RexState{"idle": {State: "idle"}, "done": {State: "done"}, "errored": {State: "working"}, "asking": {State: "blocked"}, "ended": {State: "exited"}, "opaque": {State: "unknown"}, "shell": {State: "unknown"}, "delegated": {"unknown", true}}
+	if err != nil || !maps.Equal(got, want) {
+		t.Errorf("states = %v, %v", got, err)
+	}
+	wantLog(t, log(), "rex -S devbox do - --all")
+	if b, _ := os.ReadFile(filepath.Join(dir, "stdin")); !strings.Contains(string(b), "session.list") {
+		t.Errorf("ran %q", b)
+	}
+}
 
 func TestRexWorkers(t *testing.T) {
 	clearEnv(t)

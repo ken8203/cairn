@@ -7,12 +7,15 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
 
 const ghTimeout = 20 * time.Second
+
+const noMergedPR = "no merged PR"
 
 type taskAt struct {
 	Root string `json:"root"`
@@ -105,39 +108,79 @@ func clean(t taskAt) (removal, error) {
 		return removal{[]string{"no mailbox " + box}}, nil
 	}
 	var did []string
-	var record Record
-	switch data, err := read(box, RecordFile); {
+	record, err := readRecord(box)
+	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		did = append(did, "no "+RecordFile+" in "+box)
 	case err != nil:
 		return removal{}, err
-	default:
-		if err := json.Unmarshal(data, &record); err != nil {
-			return removal{}, fmt.Errorf("%s: %w", filepath.Join(box, RecordFile), err)
-		}
 	}
 	if record.Branch == "" {
 		did = append(did, "no worktree: the task has no branch")
 	} else {
-		dropped, err := dropWorktree(record.Clone, t.Task, record.Branch)
+		dropped, err := dropWorktree(record.Clone, t.Task, cleanable(record.Branch))
 		if err != nil {
 			return removal{}, err
 		}
 		did = append(did, dropped...)
 	}
-	if err := write(box, File{Name: cleanedFile, Mode: 0o644}); err != nil {
+	if err := retire(box); err != nil {
 		return removal{}, err
 	}
 	return removal{append(did, "kept the mailbox "+box)}, nil
 }
 
-// The branch dropWorktree may delete is the one git says the worktree has; the recorded
-// one, which the worker can write, only has to agree.
-func dropWorktree(clone, task, recorded string) (did []string, err error) {
+func readRecord(box string) (r Record, err error) {
+	data, err := read(box, RecordFile)
+	if err != nil {
+		return r, err
+	}
+	if err := json.Unmarshal(data, &r); err != nil {
+		return r, fmt.Errorf("%s: %w", filepath.Join(box, RecordFile), err)
+	}
+	return r, nil
+}
+
+// A worktree's .git is a file.
+func mainClone(dir string) bool {
+	fi, err := os.Stat(filepath.Join(dir, ".git"))
+	return err == nil && fi.IsDir()
+}
+
+// A judgement says why the branch of a worktree about to be removed has to stay, if it
+// does. An error leaves the worktree too.
+type judgement func(clone string, c checkout, base string) (keep string, err error)
+
+// The branch cleanable may let go is the one git says the worktree has; the recorded one,
+// which the worker can write, only has to agree.
+func cleanable(recorded string) judgement {
+	return func(clone string, c checkout, base string) (string, error) {
+		switch {
+		case c.branch == "":
+			// Removing the worktree would leave its commits to git's gc.
+			held, err := Git(clone, "for-each-ref", "--count=1", "--contains", c.head)
+			if err == nil && held == "" {
+				err = fmt.Errorf("%s is on no branch, with commits no ref has; put them on a branch there, then run clean again", c.path)
+			}
+			return "", err
+		case c.branch != recorded:
+			return "the task's record names " + recorded, nil
+		case c.head == base:
+			return "", nil
+		}
+		why, err := unmerged(clone, c.branch)
+		if err != nil {
+			why = err.Error()
+		}
+		return why, nil
+	}
+}
+
+func dropWorktree(clone, task string, judge judgement) (did []string, err error) {
 	if clone, err = expand(clone); err != nil {
 		return nil, err
 	}
-	if fi, err := os.Stat(filepath.Join(clone, ".git")); err != nil || !fi.IsDir() {
+	if !mainClone(clone) {
 		return []string{"no worktree: no main clone at " + clone}, nil
 	}
 	parent, err := filepath.EvalSymlinks(filepath.Dir(clone))
@@ -146,38 +189,26 @@ func dropWorktree(clone, task, recorded string) (did []string, err error) {
 	}
 	// git lists a worktree by its real path.
 	at := Worktree(filepath.Join(parent, filepath.Base(clone)), task)
-	head, branch, found, err := worktree(clone, at)
+	all, err := checkouts(clone)
 	if err != nil {
 		return nil, err
 	}
 	ref := baseRef(task)
 	// Empty without the ref.
 	base, _ := Git(clone, "rev-parse", "-q", "--verify", ref)
-	if !found {
+	if i := slices.IndexFunc(all, func(c checkout) bool { return c.path == at }); i < 0 {
 		did = append(did, "no worktree "+at)
 	} else {
-		var keep string
-		switch {
-		case branch == "":
-			// Removing the worktree would leave its commits to git's gc.
-			held, err := Git(clone, "for-each-ref", "--count=1", "--contains", head)
-			if err != nil {
-				return nil, err
-			}
-			if held == "" {
-				return nil, fmt.Errorf("%s is on no branch, with commits no ref has; put them on a branch there, then run clean again", at)
-			}
-		case branch != recorded:
-			keep = "the task's record names " + recorded
-		case head == base:
-		default:
-			keep = unmerged(clone, branch)
+		keep, err := judge(clone, all[i], base)
+		if err != nil {
+			return nil, err
 		}
-		if _, err := Git(clone, "worktree", "remove", at); err != nil {
+		// git's own check for untracked files obeys the user's config, which can hide them.
+		if _, err := Git(clone, "-c", "status.showUntrackedFiles=normal", "worktree", "remove", at); err != nil {
 			return nil, err
 		}
 		did = append(did, "removed the worktree "+at)
-		switch {
+		switch branch := all[i].branch; {
 		case branch == "":
 			did = append(did, "no branch: the worktree was on none")
 		case keep != "":
@@ -198,43 +229,50 @@ func dropWorktree(clone, task, recorded string) (did []string, err error) {
 	return append(did, "removed "+ref), nil
 }
 
-// worktree reads the clone's worktree at a path. branch is empty when its HEAD is on none.
-func worktree(clone, at string) (head, branch string, found bool, err error) {
+type checkout struct {
+	// branch is empty when HEAD is on none.
+	path, head, branch string
+	locked             bool
+}
+
+func checkouts(clone string) ([]checkout, error) {
 	list, err := Git(clone, "worktree", "list", "--porcelain")
 	if err != nil {
-		return "", "", false, err
+		return nil, err
 	}
+	var all []checkout
 	for entry := range strings.SplitSeq(list, "\n\n") {
-		lines := strings.Split(entry, "\n")
-		if lines[0] != "worktree "+at {
-			continue
-		}
-		for _, line := range lines[1:] {
-			if h, ok := strings.CutPrefix(line, "HEAD "); ok {
-				head = h
+		var c checkout
+		for line := range strings.SplitSeq(entry, "\n") {
+			switch key, value, _ := strings.Cut(line, " "); key {
+			case "worktree":
+				c.path = value
+			case "HEAD":
+				c.head = value
+			case "branch":
+				c.branch = strings.TrimPrefix(value, "refs/heads/")
+			case "locked":
+				c.locked = true
 			}
-			if b, ok := strings.CutPrefix(line, "branch refs/heads/"); ok {
-				branch = b
-			}
 		}
-		return head, branch, true, nil
+		all = append(all, c)
 	}
-	return "", "", false, nil
+	return all, nil
 }
 
 // unmerged says why a branch has to stay, or nothing once GitHub has its work: a PR from
 // the clone's own repo, not from a fork's branch of the same name, is merged, nothing was
 // committed since, and the tip was pushed. A squash merge leaves no ancestry to ask git
 // about, and a rewritten PR's head is not the branch's.
-func unmerged(clone, branch string) string {
+func unmerged(clone, branch string) (why string, err error) {
 	log, err := Git(clone, "log", "-1", "--format=%H %ct", "refs/heads/"+branch, "--")
 	if err != nil {
-		return err.Error()
+		return "", err
 	}
 	tip, seconds, _ := strings.Cut(log, " ")
 	committed, err := strconv.ParseInt(seconds, 10, 64)
 	if err != nil {
-		return err.Error()
+		return "", err
 	}
 	var prs []struct {
 		MergedAt time.Time `json:"mergedAt"`
@@ -242,7 +280,7 @@ func unmerged(clone, branch string) string {
 		Head     string    `json:"headRefOid"`
 	}
 	if err := gh(clone, &prs, "pr", "list", "--head", branch, "--state", "merged", "--json", "mergedAt,isCrossRepository,headRefOid"); err != nil {
-		return err.Error()
+		return "", err
 	}
 	var merged time.Time
 	var isHead bool
@@ -255,22 +293,30 @@ func unmerged(clone, branch string) string {
 			merged = pr.MergedAt
 		}
 	}
+	if merged.IsZero() {
+		return noMergedPR, nil
+	}
+	return beyondPR(clone, branchTip{branch, tip, time.Unix(committed, 0)}, "merged", merged, isHead)
+}
+
+type branchTip struct {
+	name, tip string
+	committed time.Time
+}
+
+// beyondPR says what a branch has that its finished PR may not, or nothing.
+func beyondPR(clone string, b branchTip, how string, ended time.Time, isHead bool) (why string, err error) {
 	switch {
-	case merged.IsZero():
-		return "no merged PR"
-	case time.Unix(committed, 0).After(merged):
-		return "committed to since its PR merged"
+	case b.committed.After(ended):
+		return "committed to since its PR " + how, nil
 	case isHead:
-		return ""
+		return "", nil
 	}
-	pushed, err := Git(clone, "for-each-ref", "--count=1", "--contains", tip, "refs/remotes")
-	if err != nil {
-		return err.Error()
+	pushed, err := Git(clone, "for-each-ref", "--count=1", "--contains", b.tip, "refs/remotes")
+	if err == nil && pushed == "" {
+		why = "it has commits that were never pushed"
 	}
-	if pushed == "" {
-		return "it has commits that were never pushed"
-	}
-	return ""
+	return why, err
 }
 
 func gh(dir string, out any, args ...string) error {

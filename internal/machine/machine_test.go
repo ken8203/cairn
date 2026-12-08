@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-const versionOK = `echo '{"protocol":3}'`
+const versionOK = `echo '{"protocol":4}'`
 
 // fakeSSH puts an ssh on PATH that answers each "<destination> <op>" with a shell snippet.
 func fakeSSH(t *testing.T, answers map[string]string) (log func() []string) {
@@ -171,7 +171,7 @@ func TestLoadSource(t *testing.T) {
 	log := fakeSSH(t, map[string]string{
 		"measured version": versionOK,
 		"measured load":    `echo '{"os":"darwin","cpus":10,"load1":1.5,"mem_used":3,"mem_total":9}'`,
-		"newer version":    `echo '{"protocol":4}'`,
+		"newer version":    `echo '{"protocol":5}'`,
 		"older version":    `echo '{"protocol":1}'`,
 		"old version":      `echo "cairn: unknown command '__machine'; see \` + "`cairn --help\\`" + `" >&2; exit 1`,
 		"bare version":     `echo 'bash: line 1: cairn: command not found' >&2; exit 127`,
@@ -224,8 +224,8 @@ list = """echo '[{"name":"given","state":"running","load":{"cpus":8,"load1":2.1,
 		t.Errorf("given: %+v", m)
 	}
 	for name, want := range map[string][]string{
-		"newer":  {"upgrade cairn here: newer speaks protocol 4, this cairn 3"},
-		"older":  {"upgrade cairn on older: it speaks protocol 1, this cairn 3"},
+		"newer":  {"upgrade cairn here: newer speaks protocol 5, this cairn 4"},
+		"older":  {"upgrade cairn on older: it speaks protocol 1, this cairn 4"},
 		"old":    {"upgrade cairn on old"},
 		"bare":   {"no cairn on bare: install it, or set `cairn` to its path in config.toml"},
 		"broken": {"cairn __machine load on broken: cairn: /proc/loadavg: gone (exit status 1)"},
@@ -366,7 +366,7 @@ func TestPickProtocol(t *testing.T) {
 	}
 
 	_, err := Pick(ms[1:])
-	want := "no machine can take a worker\n  bare: no cairn on bare: install it, or set `cairn` to its path in config.toml\n  old: upgrade cairn on old: it speaks protocol 1, this cairn 3"
+	want := "no machine can take a worker\n  bare: no cairn on bare: install it, or set `cairn` to its path in config.toml\n  old: upgrade cairn on old: it speaks protocol 1, this cairn 4"
 	if err == nil || err.Error() != want {
 		t.Errorf("none ready: %v", err)
 	}

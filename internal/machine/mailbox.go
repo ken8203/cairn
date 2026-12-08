@@ -21,10 +21,13 @@ import (
 // the mailbox .cleaned; the next task of that name moves it to <task>.<time>.
 
 const (
+	mailboxes = "delegate"
 	// ReportFile is the worker's to write, the others cairn's.
 	ReportFile  = "REPORT.md"
 	RecordFile  = ".task.json"
 	cleanedFile = ".cleaned"
+	// archiveStamp is what follows the dot in a moved mailbox's name.
+	archiveStamp = "20060102T150405.000"
 )
 
 var taskPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
@@ -154,14 +157,17 @@ func mailboxDir(root, task string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(root, "delegate", task), nil
+	return filepath.Join(root, mailboxes, task), nil
 }
 
 func exists(box string) error {
 	return fmt.Errorf("mailbox %s already exists", box)
 }
 
-// retired reports whether `clean` is done with a mailbox, which frees its task's name.
+func retire(box string) error { return write(box, File{Name: cleanedFile, Mode: 0o644}) }
+
+// retired reports whether `clean` or `prune` is done with a mailbox, which frees its
+// task's name.
 func retired(box string) bool {
 	_, err := os.Lstat(filepath.Join(box, cleanedFile))
 	return err == nil
@@ -178,7 +184,11 @@ func Git(dir string, args ...string) (string, error) {
 func GitOutput(dir string, args ...string) (string, error) {
 	out, err := output(gitTimeout-time.Minute, "", nil, "git", append([]string{"-C", dir}, args...)...)
 	if err != nil {
-		return "", fmt.Errorf("git %s in %s: %w", args[0], dir, err)
+		command := args[0]
+		if command == "-c" {
+			command = args[2]
+		}
+		return "", fmt.Errorf("git %s in %s: %w", command, dir, err)
 	}
 	return string(out), nil
 }
@@ -198,7 +208,7 @@ func prepare(p Plan) (Places, error) {
 	if places.Clone, err = expand(cmp.Or(p.Clone, path.Join(p.Root, p.Repo))); err != nil {
 		return Places{}, err
 	}
-	if fi, err := os.Stat(filepath.Join(places.Clone, ".git")); err != nil || !fi.IsDir() {
+	if !mainClone(places.Clone) {
 		return Places{}, fmt.Errorf("no main clone at %s; set it up by hand", places.Clone)
 	}
 	if p.Kind == "claude" && !trusted(places.Clone) {
@@ -248,7 +258,7 @@ func createMailbox(b Box) (struct{}, error) {
 	}
 	// Kept under a name with a dot, which no task can have.
 	if retired(box) {
-		if err := os.Rename(box, box+"."+time.Now().UTC().Format("20060102T150405.000")); err != nil {
+		if err := os.Rename(box, box+"."+time.Now().UTC().Format(archiveStamp)); err != nil {
 			return struct{}{}, err
 		}
 	}

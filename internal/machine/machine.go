@@ -198,16 +198,23 @@ func Pick(ms []Machine) (Checked, error) {
 	}
 	msg := "no machine can take a worker"
 	for _, m := range ms {
-		why := m.State
-		switch {
-		case len(m.Errors) > 0:
-			why = strings.Join(m.Errors, "; ")
-		case m.Wake != "":
-			why += "; wake it with `" + m.Wake + "`"
-		}
-		msg += "\n  " + m.Name + ": " + why
+		msg += "\n  " + m.Name + ": " + m.Why()
 	}
 	return Checked{}, errors.New(msg)
+}
+
+func (m Machine) Running() bool { return m.State == running }
+
+// Why says what keeps a machine from being used: what went wrong with it, else its state
+// and how to wake it.
+func (m Machine) Why() string {
+	switch {
+	case len(m.Errors) > 0:
+		return strings.Join(m.Errors, "; ")
+	case m.Wake != "":
+		return m.State + "; wake it with `" + m.Wake + "`"
+	}
+	return m.State
 }
 
 func Find(ms []Machine, name string) (Machine, error) {
@@ -219,10 +226,8 @@ func Find(ms []Machine, name string) (Machine, error) {
 		case m.Name != name:
 		case m.State == running:
 			return m, nil
-		case m.Wake != "":
-			return Machine{}, fmt.Errorf("%s is %s; wake it with `%s`", m.Name, m.State, m.Wake)
 		default:
-			return Machine{}, fmt.Errorf("%s is %s", m.Name, m.State)
+			return Machine{}, fmt.Errorf("%s is %s", m.Name, m.Why())
 		}
 	}
 	return Machine{}, fmt.Errorf("no machine %q in config.toml%s", name, strings.Join(failures, ""))

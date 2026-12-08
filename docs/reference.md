@@ -9,6 +9,7 @@ use; this picks up where it stops.
 - [Waiting for workers](#waiting-for-workers)
 - [Machines](#machines)
 - [Dispatching workers](#dispatching-workers)
+- [Pruning](#pruning)
 - [Sessions](#sessions)
 - [State](#state)
 - [Folders](#folders)
@@ -288,12 +289,12 @@ Every `[[machines]]` entry counts as `running`. cairn asks all the running machi
   counts it.
 
 `cairn __machine <op>` is cairn talking to cairn, one JSON line an op: `version` prints
-`{"protocol":3}` and `load` prints `{"os","cpus","load1","mem_used","mem_total"}`. cairn
+`{"protocol":4}` and `load` prints `{"os","cpus","load1","mem_used","mem_total"}`. cairn
 asks for the version first. When the machine's is older it reports
 `upgrade cairn on <machine>`, and when it is newer, `upgrade cairn here`. The ops
 [`cairn worker`](#dispatching-workers) uses, `prepare`, `mailbox`, `put`, `clear`, `has`,
-`collect` and `clean`, read their input as JSON on stdin, so nothing you give it passes
-through the machine's shell.
+`collect` and `clean`, and those of [`cairn prune`](#pruning), `scan` and `prune`, read
+their input as JSON on stdin, so nothing you give it passes through the machine's shell.
 
 ### Output
 
@@ -345,8 +346,8 @@ cairn worker signal done|partial|blocked <message>
 A machine needs cairn, Rex, git, and the agent on the `PATH` of a login shell. For a task in
 a repo it also needs a main clone of it, which cairn never makes, whose `origin` it can
 fetch without a prompt. For Claude Code that clone must be trusted: run `claude` there once.
-For [`clean`](#cleaning) to delete merged branches, `gh` must be logged in there and on the
-`PATH` that ssh gives a command.
+For [`clean`](#cleaning) and [`prune`](#pruning) to delete merged branches, `gh` must be
+logged in there and on the `PATH` that ssh gives a command.
 
 ### The agent's command
 
@@ -380,7 +381,7 @@ the task's `brief.md` on the machine.
     review-<n>.md        each followup
     REPORT.md            written by the worker, when its brief asks for one
     .task.json           {"repo","clone","branch","base","kind","model","effort","cwd"}
-    .cleaned             left by clean, which frees the task's name
+    .cleaned             left by clean or prune, which frees the task's name
   delegate/<task>.<time>/  a cleaned mailbox, moved here when its name was used again
 ```
 
@@ -393,7 +394,7 @@ has no use for are empty.
 `<task>` matches `[a-z][a-z0-9_-]{0,31}`. cairn refuses one the trail already has a worker
 for, ticked or not, or the machine already has a mailbox or a Rex session for: Rex would let
 a second session take the name, and `cairn wait` couldn't tell them apart. A mailbox that
-[`clean`](#cleaning) is done with doesn't count.
+[`clean`](#cleaning) or [`prune`](#pruning) is done with doesn't count.
 
 | Option | Meaning |
 | --- | --- |
@@ -482,8 +483,9 @@ cleaned checkout-ios
 1. It ticks the task's worker step on the session's trail, before ending the worker, so a
    running `cairn wait` doesn't report it `gone`. A task with no unticked step there, as
    after a start that failed, leaves the trail as it is.
-2. It ends every Rex session on the machine labelled `<task>`, if the machine has a task
-   of that name not yet cleaned. Otherwise it leaves them, as one can be your own.
+2. It ends the Rex sessions on the machine labelled `<task>` that have a `delegate`
+   window, as the ones `start` makes do, if the machine has a task of that name not yet
+   cleaned. A session of that name without the window is your own, and stays.
 3. It removes the worktree `<clone>.<task>` and `refs/delegate/<task>`. Some worktrees
    stop it with an error, after the worker has ended: one with changes or untracked files,
    one on no branch with commits no ref has, and one with submodules checked out, which git
@@ -518,6 +520,82 @@ one, which is the agent's, on Linux and macOS: `ESC ] 7501 ;
 state=done:app=delegate:id=task:title=<outcome>:msg=<message> ESC \`, title and message in
 base64, and `state=blocked:kind=question` for `blocked`. [`cairn wait`](#waiting-for-workers)
 picks it up. It needs no config, prints nothing, and takes no empty message.
+
+## Pruning
+
+`cairn prune [--apply] [--machine <name>]` sweeps what finished tasks left on your
+[machines](#machines): worktrees, workers, mailboxes, branches and task bases, whichever
+trail or session started them. Without `--apply` it removes nothing. It asks every running
+machine at once, or only the one `--machine` names:
+
+```
+prune  devbox   worktree  api.checkout-ios  its PR is merged
+skip   devbox   worktree  web.fix-login     uncommitted changes
+keep   devbox   worker    flag-research     its report is less than a day old
+prune  devbox   branch    api:retry-cart    its PR is closed
+skip   cloud-b  machine   -                 stopped; wake it with `acme-cloud start b`
+2 to prune; run again with --apply
+```
+
+The columns are the verdict, the machine, what the thing is, its name and why:
+
+- `prune`: what `--apply` removes, or, with it, has removed.
+- `keep`: not finished with.
+- `skip`: something cairn won't decide or couldn't do. Look at it.
+
+The last line counts the `prune` lines, as `pruned <n>` after `--apply`. A machine that
+isn't running, that ssh or Rex can't reach, or whose cairn speaks another protocol is a
+`skip` line, and the others are swept. The command exits 1 only on bad usage, a config it
+can't read or a `--machine` nobody lists.
+
+### What is pruned
+
+All of it is under the machine's `root`.
+
+| What | Name | Pruned when |
+| --- | --- | --- |
+| `worktree` | `<repo>.<task>`, beside the main clone `<repo>` | its PR is merged, as [`clean`](#cleaning) asks of a branch it deletes, and no other is open; it has no changes or untracked files; the task's record names the same branch; and its worker is not busy |
+| `worker` | `<task>`, the worker session of a task with a mailbox and no worktree | it is not busy, and either it has a `REPORT.md` and nothing in the mailbox changed for a day, or the task is already cleaned |
+| `mailbox` | `<task>`, or `<task>.<time>` of a moved one | nothing in it changed for 14 days, and the task has neither a worktree nor a session |
+| `branch` | `<repo>:<branch>`, one no worktree has checked out | no PR from the clone's own repo with that head is open, the newest one is merged or closed, nothing was committed on it since, and its tip was pushed |
+| `ref` | `<repo>:refs/delegate/<task>` | the task has neither a worktree nor a mailbox, and the ref is over an hour old |
+
+A worker session is one labelled with a task that has a mailbox, and with a `delegate`
+window, as `start` makes it; cairn ends no other. It is busy while any report of the
+sessions with that label is `working` or `blocked`, or when Rex can't tell what they are
+doing.
+
+Pruning a worktree removes `refs/delegate/<task>` and the branch with it; files git ignores
+go with the folder. When the mailbox's record names that clone, the task goes too, as it
+does when its worker is pruned: its worker sessions end and its mailbox is marked
+`.cleaned`. The mailbox stays, report and all, and the name is free at once, as after
+[`clean`](#cleaning).
+
+Never touched: worktrees outside `root` or named otherwise; a worktree on no branch, with
+no merged PR, with an open one, or with nothing committed since the task's base; a branch
+with no PR, or with an open one; the default branch of `origin` (`main` and `master` when
+`origin/HEAD` is unset), in a worktree or not; branches of a clone with no `origin`;
+sessions that are not a worker's; and folders under `delegate/` without a `.task.json`,
+such as notes several tasks share.
+
+A `skip` line says what stands in the way:
+
+| Reason | Means |
+| --- | --- |
+| `uncommitted changes`, `the worktree is locked` | the PR is merged, but the worktree holds something |
+| `committed to since its PR merged` (or `closed`), `it has commits that were never pushed` | the branch has work GitHub may not |
+| `the task's record names <branch>` | the worktree is on another branch than its task's |
+| `its worker is working` (`blocked`, `unknown`) | nothing is removed under a worker |
+| `gh …`, `git …`, `…/.task.json: …` | the command failed, or the record can't be read |
+| `changed since the scan` | it stopped being prunable before `--apply` reached it |
+| `ran out of time; …` | a machine gets about four minutes, and cairn did not get to this one |
+| `…; left its session: …` | it was removed, or judged finished, but the session is still there; a later run ends it once it is not busy |
+| `not confirmed removed; …` | `--apply` lost the machine; the next run shows what is left |
+
+With `--apply`, cairn asks Rex again and the machine judges each thing again right before
+removing it, so what changed since the scan stays. Sessions end after that, and only if
+they are still not busy. `prune` ticks no trail: [`cairn done`](#trails) a worker step you
+are finished with.
 
 ## Sessions
 

@@ -58,7 +58,7 @@ func (d Dispatcher) Clean(host, task, name string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	ids, err := d.Rex.Sessions(m.Rex, task)
+	ids, err := d.Rex.Workers(m.Rex, task)
 	if err != nil {
 		return err
 	}
@@ -72,7 +72,7 @@ func (d Dispatcher) Clean(host, task, name string, w io.Writer) error {
 	}
 	switch {
 	case len(ids) == 0:
-		fmt.Fprintf(w, "no Rex session %s on %s\n", task, m.Name)
+		fmt.Fprintf(w, "no worker session %s on %s\n", task, m.Name)
 	case !ours:
 		// A mistyped task can be the label of someone's own session.
 		fmt.Fprintf(w, "left Rex session %s on %s: the machine has no such task to clean\n", task, m.Name)

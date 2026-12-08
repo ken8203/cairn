@@ -42,10 +42,19 @@ func dispatcher(app ui.App) (dispatch.Dispatcher, error) {
 		Rex: dispatch.Rex{
 			Agents:   host.RexAgents,
 			Sessions: host.RexIDs,
+			Workers:  host.RexWorkerIDs,
 			Kill:     host.RexKill,
 			New:      host.RexNew,
 			Send:     host.RexSend,
 			Capture:  host.RexCapture,
+			States: func(server string) (map[string]machine.Session, error) {
+				got, err := host.RexStates(server)
+				sessions := map[string]machine.Session{}
+				for label, s := range got {
+					sessions[label] = machine.Session(s)
+				}
+				return sessions, err
+			},
 			Agent: func(server, session string) (dispatch.Agent, bool, error) {
 				a, found, err := host.RexWorkerAgent(server, session, machine.SignalApp)
 				return dispatch.Agent(a), found, err
