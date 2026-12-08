@@ -64,7 +64,7 @@ echo "$5 $9" >> "$dir/ssh.log"
 cat > "$dir/$9.in"
 case "$5 $9" in
 'old version') echo '{"protocol":1}' ;;
-*' version') echo '{"protocol":3}' ;;
+*' version') echo '{"protocol":4}' ;;
 *' load') echo '{"cpus":4,"load1":1}' ;;
 *' prepare') cat "$dir/places" 2>/dev/null || echo '{"mailbox":"/m/code/delegate/fix"}' ;;
 *' put') echo '{"path":"/m/code/delegate/fix/review-2.md"}' ;;
@@ -365,7 +365,7 @@ list = """echo '[
 	f.down = "devbox-rex"
 	for name, want := range map[string]string{
 		"devbox": "Rex on devbox is unreachable: no server",
-		"old":    "upgrade cairn on old: it speaks protocol 1, this cairn 3",
+		"old":    "upgrade cairn on old: it speaks protocol 1, this cairn 4",
 		"asleep": "asleep is stopped; wake it with `cloud up asleep`",
 		"nope":   `no machine "nope" in config.toml`,
 	} {
