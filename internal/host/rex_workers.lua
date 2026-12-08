@@ -19,7 +19,7 @@ for _, s in ipairs(assert(rex.call("session.list")).sessions) do
       -- A session with no window has no list of them.
       for _, w in ipairs(attached.view.windows or {}) do
         found.windows = found.windows or {}
-        table.insert(found.windows, { label = w.label, focused_block_id = w.focused_block_id })
+        table.insert(found.windows, { session_id = s.session_id, label = w.label, focused_block_id = w.focused_block_id })
       end
       local list = rex.call("session.list_blocks", { session_id = s.session_id })
       for _, b in ipairs(list and list.blocks or {}) do

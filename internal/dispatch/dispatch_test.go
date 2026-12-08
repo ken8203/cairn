@@ -40,8 +40,10 @@ type fixture struct {
 	calls  []string
 	// sessions are the ids of those labelled with the task, and starts says New makes one
 	// even when it fails.
-	sessions   []string
-	starts     bool
+	sessions []string
+	starts   bool
+	// plain says those sessions have no worker window.
+	plain      bool
 	newErr     error
 	down       string
 	screen     string
@@ -93,6 +95,15 @@ esac
 			Sessions: func(server, _ string) ([]string, error) {
 				if server == f.down {
 					return nil, errors.New("no server")
+				}
+				return f.sessions, nil
+			},
+			Workers: func(server, _ string) ([]string, error) {
+				if server == f.down {
+					return nil, errors.New("no server")
+				}
+				if f.plain {
+					return nil, nil
 				}
 				return f.sessions, nil
 			},

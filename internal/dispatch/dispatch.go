@@ -41,8 +41,10 @@ type Rex struct {
 	Agents func(server string) (total, busy int, err error)
 	// Sessions are the ids of the sessions labelled so.
 	Sessions func(server, label string) ([]string, error)
-	Kill     func(server string, ids []string) error
-	New      func(server, session, cwd string, command []string) error
+	// Workers are the Sessions with a worker window, the only ones cairn ends.
+	Workers func(server, label string) ([]string, error)
+	Kill    func(server string, ids []string) error
+	New     func(server, session, cwd string, command []string) error
 	// Agent is the worker's terminal in that session, its state from any report but the
 	// worker's signal.
 	Agent   func(server, session string) (Agent, bool, error)

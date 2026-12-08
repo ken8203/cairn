@@ -35,6 +35,7 @@ type rexSession struct {
 }
 
 type rexWindowView struct {
+	Session string `json:"session_id"`
 	Label   string `json:"label"`
 	Focused string `json:"focused_block_id"`
 }

@@ -482,8 +482,9 @@ cleaned checkout-ios
 1. It ticks the task's worker step on the session's trail, before ending the worker, so a
    running `cairn wait` doesn't report it `gone`. A task with no unticked step there, as
    after a start that failed, leaves the trail as it is.
-2. It ends every Rex session on the machine labelled `<task>`, if the machine has a task
-   of that name not yet cleaned. Otherwise it leaves them, as one can be your own.
+2. It ends the Rex sessions on the machine labelled `<task>` that have a `delegate`
+   window, as the ones `start` makes do, if the machine has a task of that name not yet
+   cleaned. A session of that name without the window is your own, and stays.
 3. It removes the worktree `<clone>.<task>` and `refs/delegate/<task>`. Some worktrees
    stop it with an error, after the worker has ended: one with changes or untracked files,
    one on no branch with commits no ref has, and one with submodules checked out, which git

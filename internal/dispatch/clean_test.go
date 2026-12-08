@@ -131,6 +131,18 @@ func TestClean(t *testing.T) {
 		}
 	})
 
+	t.Run("leaves a session with no worker window", func(t *testing.T) {
+		f := newFixture(t, devbox)
+		f.sessions, f.plain = []string{"session:s1"}, true
+		out, err := clean(f, "")
+		if want := "no step devbox/fix to tick\nno worker session fix on devbox\n" + machine; err != nil || out != want {
+			t.Errorf("clean = %q, %v", out, err)
+		}
+		if len(f.calls) != 0 {
+			t.Errorf("rex ran %q", f.calls)
+		}
+	})
+
 	t.Run("ticks the step before ending the sessions", func(t *testing.T) {
 		f := newFixture(t, devbox)
 		f.write("trails/chain.md", steps)
@@ -152,7 +164,7 @@ func TestClean(t *testing.T) {
 		}
 		f.sessions = nil
 		out, err = clean(f, "chain")
-		if want := "no step devbox/fix to tick\nno Rex session fix on devbox\n" + machine; err != nil || out != want {
+		if want := "no step devbox/fix to tick\nno worker session fix on devbox\n" + machine; err != nil || out != want {
 			t.Errorf("a second clean = %q, %v", out, err)
 		}
 		if got := f.trail("chain"); got != ticked || len(f.calls) != 1 {

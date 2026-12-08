@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -56,6 +57,21 @@ func TestRexIDs(t *testing.T) {
 		"rex -S devbox ls --json",
 		"rex -S devbox kill session:s1 session:s3",
 	)
+}
+
+func TestRexWorkerIDs(t *testing.T) {
+	window := func(id, label string) string { return `{"session_id":"` + id + `","label":"` + label + `"}` }
+	fakeRex(t, `{"sessions":{"fix":{"windows":[`+strings.Join([]string{
+		window("session:own", "shell"), window("session:s1", "delegate"), window("session:s1", "delegate 2"),
+		window("session:s2", "logs"), window("session:s2", "delegate"),
+	}, ",")+`]}}}`)
+	got, err := RexWorkerIDs("devbox", "fix")
+	if err != nil || !slices.Equal(got, []string{"session:s1", "session:s2"}) {
+		t.Errorf("ids = %q, %v", got, err)
+	}
+	if got, err := RexWorkerIDs("devbox", "other"); err != nil || len(got) != 0 {
+		t.Errorf("ids of a label nobody has = %q, %v", got, err)
+	}
 }
 
 func TestRexWorkerAgent(t *testing.T) {

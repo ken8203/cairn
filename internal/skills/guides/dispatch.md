@@ -78,7 +78,8 @@ cairn worker clean <task>
 ```
 
 It ticks the worker's step, ends its session and removes its worktree. It keeps the
-mailbox, and a branch with commits on it until its PR is merged. Collect first, and have
+mailbox, and a branch with commits on it until its PR is merged. It ends only a session
+with a `delegate` window, so one the user opened under that name stays. Collect first, and have
 the worker commit or delete its stray files while it can still take a turn: uncommitted
 files stop `clean` only after the worker has ended, and then you or the user remove them
 on the machine.

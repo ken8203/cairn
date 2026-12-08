@@ -42,6 +42,7 @@ func dispatcher(app ui.App) (dispatch.Dispatcher, error) {
 		Rex: dispatch.Rex{
 			Agents:   host.RexAgents,
 			Sessions: host.RexIDs,
+			Workers:  host.RexWorkerIDs,
 			Kill:     host.RexKill,
 			New:      host.RexNew,
 			Send:     host.RexSend,
