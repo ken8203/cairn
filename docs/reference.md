@@ -8,6 +8,7 @@ use; this picks up where it stops.
 - [Workers](#workers)
 - [Waiting for workers](#waiting-for-workers)
 - [Machines](#machines)
+- [Setting up a machine](#setting-up-a-machine)
 - [Dispatching workers](#dispatching-workers)
 - [Pruning](#pruning)
 - [Sessions](#sessions)
@@ -238,15 +239,15 @@ wrap = ["nice", "-n", "10"]
 | `cairn` | all three | how the machine's shell runs cairn; `cairn` if left out |
 | `root` | all three | the folder its repos are in, `~` being its home; `~/code` if left out |
 | `wrap` | all three | a command prefix its agents run under; none if left out |
-| `logins` | all three | the logins its agents need, as paths in the home folder |
+| `logins` | all three | the logins its agents need, as paths in the home folder, which [setup](#setting-up-a-machine) copies to it |
 | `args` | `[agents.<name>]` | the arguments an agent starts with, [see below](#dispatching-workers) |
 | `prompt` | `[dispatch]` | a new worker's first turn, [see below](#dispatching-workers) |
 
 "All three" are `[dispatch]`, `[[machines]]` and `[[pools]]`: a machine's own key wins over
 its pool's, which wins over `[dispatch]`'s, and `wrap = []` or `logins = []` wins with
 nothing. `root`, `wrap`, `logins`, `prompt` and `[agents]` say how
-[workers](#dispatching-workers) run, which `cairn machines` doesn't use; nothing uses
-`logins` yet. A key cairn doesn't know is an error.
+[workers](#dispatching-workers) run, which listing the machines doesn't use; `logins` is for
+[`cairn machines setup`](#setting-up-a-machine). A key cairn doesn't know is an error.
 
 ### Pools
 
@@ -293,8 +294,11 @@ Every `[[machines]]` entry counts as `running`. cairn asks all the running machi
 asks for the version first. When the machine's is older it reports
 `upgrade cairn on <machine>`, and when it is newer, `upgrade cairn here`. The ops
 [`cairn worker`](#dispatching-workers) uses, `prepare`, `mailbox`, `put`, `clear`, `has`,
-`collect` and `clean`, and those of [`cairn prune`](#pruning), `scan` and `prune`, read
-their input as JSON on stdin, so nothing you give it passes through the machine's shell.
+`collect` and `clean`, those of [`cairn prune`](#pruning), `scan` and `prune`, and
+[setup](#setting-up-a-machine)'s `survey`, `pack`, `unpack`, `clone`, `trust` and `tools`,
+read their input as JSON on stdin, so nothing you give it passes through the machine's
+shell. `pack` answers with a tar stream instead of JSON, and `unpack` reads one after its
+line of input.
 
 ### Output
 
@@ -326,6 +330,70 @@ it can't read.
 
 Fields may be added; existing ones keep their meaning.
 
+## Setting up a machine
+
+`cairn machines setup <machine> --from <machine> [<repo>...]` brings a new machine level
+with one that already takes workers: it copies logins and main clones to the first from
+the second, then checks the first can take a worker. Both are running machines of your
+`config.toml` or its pools, not the same one nor the same ssh destination, with cairn on
+them. cairn installs nothing there and logs no agent in.
+
+1. **Logins.** The paths in the new machine's `logins` are copied as a tar stream from one
+   ssh to the other, so none of them is written to your computer. Files and folders keep
+   their modes. A login that is itself a link is copied as what it leads to, a link inside
+   one as a link. Setup adds and replaces files and removes none, and leaves out
+   `.config/gcloud/logs`. A login the other machine lacks is named, `not on devbox:
+   .netrc`. Each is a path relative to the home folder; an absolute one, one starting with
+   `~` and one with `..` are refused before anything is copied. Nothing outside `logins` is
+   written, whatever the other machine answers.
+2. **Clones.** Each main clone of the other machine, a git repo directly in its `root` with
+   an `origin`, is cloned into the new machine's `root` under the same folder name with
+   `gh repo clone`. Name folders to copy only those; one the other machine doesn't have
+   stops setup before it changes anything. A folder already cloned there is left as it is,
+   `have api`. An origin on a host other than github.com keeps the host, so `gh` needs a
+   login for it there; one that names no hosted repo, as a local path, fails, for you to
+   clone by hand. An `origin` has to be a URL `gh repo clone` takes, so one through an ssh
+   host alias fails too. Each clone gets half an hour.
+3. **Trust.** Claude Code's folder trust prompt is accepted for `root`, which mailboxes
+   take over, and for each of those clones, in the new machine's `~/.claude.json`. The rest
+   of the file and its mode are kept; without one, setup makes one only you can read.
+4. **Checks.** It ends with what a worker needs there:
+
+```
+ok cairn on mac-mini: protocol 4
+ok cairn for agents on mac-mini: on the PATH an agent gets
+fail gh for agents on mac-mini: not on the PATH an agent gets; fix: install it, or add its folder to PATH in the login shell's profile, such as ~/.zprofile or ~/.profile
+ok git for agents on mac-mini: on the PATH an agent gets
+ok agent claude on mac-mini: on the PATH an agent gets
+ok agent codex on mac-mini: on the PATH an agent gets
+ok gh over ssh on mac-mini: on the PATH ssh gives a command
+ok Rex on mac-mini: answers
+```
+
+An agent runs under `wrap` with the environment of your login shell there, without its
+interactive configuration, so a `PATH` set in `~/.zshrc` doesn't count. Setup starts that
+shell from the system's own `PATH`, so a folder only ssh adds doesn't count either. The
+agent runs `cairn` to [signal](#signalling), `git` for its work and `gh` for its PR. Setup
+also looks for the program of each agent kind your `config.toml` names under `[agents]`,
+or of `claude` and `codex` when it names none. Setup, [`clean`](#cleaning) and
+[`prune`](#pruning) run `gh` over ssh, which has a `PATH` of its own.
+
+A part that fails prints a line starting with `fail` and doesn't stop the others; setup
+then exits 1. On a machine whose cairn speaks another protocol it changes nothing and only
+checks. Run it again once you have fixed what it named: it keeps the clones and trust
+already there and copies the logins again.
+
+What is left to you:
+
+- Install cairn, Rex, git, gh and the agents on the new machine first.
+- Log each agent in there. `claude` and `codex` rotate their refresh tokens, so a login
+  copied from another machine would stop working; leave theirs out of `logins`.
+- A login kept in a system keychain is in no file to copy, as `gh`'s is by default where
+  there is one. Log in on the new machine, or log in on the one you copy from with
+  `gh auth login --insecure-storage`.
+- `origin` has to fetch there without a prompt, which [dispatching](#dispatching-workers)
+  needs. Where gh clones over https, run `gh auth setup-git` on the new machine.
+
 ## Dispatching workers
 
 `cairn worker` starts an agent on one of your [machines](#machines), gives it turns, brings
@@ -344,8 +412,10 @@ cairn worker signal done|partial|blocked <message>
 ```
 
 A machine needs cairn, Rex, git, and the agent on the `PATH` of a login shell. For a task in
-a repo it also needs a main clone of it, which cairn never makes, whose `origin` it can
-fetch without a prompt. For Claude Code that clone must be trusted: run `claude` there once.
+a repo it also needs a main clone of it, which `cairn worker` never makes, whose `origin` it
+can fetch without a prompt. For Claude Code that clone must be trusted.
+[`cairn machines setup`](#setting-up-a-machine) clones and trusts the repos another machine
+has; for a new one, clone it there and run `claude` in it once.
 For [`clean`](#cleaning) and [`prune`](#pruning) to delete merged branches, `gh` must be
 logged in there and on the `PATH` that ssh gives a command.
 

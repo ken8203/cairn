@@ -12,7 +12,8 @@ internal/github      PR state: one batched GraphQL request, the 60-second cache,
 internal/worker      worker status: the 15-second cache of what hosts say of workers, and
                      `cairn wait`'s outcomes
 internal/machine     config.toml's machines and pools, their load, picking one, `__machine`,
-                     the mailbox, what may be pruned and the signal a worker reports with
+                     the mailbox, the signal a worker reports with, what may be pruned and
+                     setting a machine up
 internal/dispatch    `cairn worker`: starting a worker on a machine, giving it turns,
                      collecting its work and cleaning it; and `cairn prune`
 internal/session     agent and pane ids, session files, pane pointers, auto-created trails, folder lookup
@@ -76,8 +77,9 @@ a host that stopped answering.
 `internal/machine` runs pools' list commands and `ssh`. What has to happen on a machine is
 an op of the hidden `cairn __machine`, which prints JSON. `internal/machine` holds both
 ends, and the caller checks the `protocol` version before an op. An op reads its input as
-JSON on stdin; only its name is in ssh's argv, which the machine's shell reads. Ops run on
-Linux and macOS.
+JSON on stdin; only its name is in ssh's argv, which the machine's shell reads. `pack` and
+`unpack` also stream a tar of logins from one machine to the other, which the coordinator
+passes between two ssh without reading. Ops run on Linux and macOS.
 
 The rules of `cairn prune` are all in `internal/machine/prune.go`. The coordinator only
 knows Rex, so it tells the `scan` op each session label's state and whether it has a worker

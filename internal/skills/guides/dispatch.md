@@ -120,13 +120,29 @@ arrives as your next turn. Signal again after every turn that finishes or blocks
 ```
 
 A worker that never signals only shows as `stalled`, 15 minutes after its turn ends.
+
+## Add a machine
+
+When the user asks for one: they install cairn, Rex, git, `gh` and the agent on it, log the
+agent in there (`claude` and `codex` logins can't be copied), and add it to `config.toml`.
+Then, from a machine that already takes workers:
+
+```
+cairn machines setup <new> --from <old> [<repo>...]
+```
+
+It copies the new machine's `logins`, clones the old one's main clones (or the folders you
+name), trusts them for Claude Code and checks the machine. It looks there for the agents
+`config.toml` names under `[agents]`, else for both `claude` and `codex`. Pass each `fail`
+line and its fix on to the user, and run it again once they are fixed.
 <!-- full -->
 
 ## Details
 
 - A machine needs cairn, Rex, git, the agent on a login shell's `PATH`, and for a task in
-  a repo a main clone of it under `root`. cairn clones nothing. For Claude Code the clone
-  must be trusted: the user runs `claude` there once.
+  a repo a main clone of it under `root`. `cairn worker` clones nothing: `cairn machines
+  setup` copies another machine's clones, or the user clones one there. For Claude Code the
+  clone must be trusted, which setup does; else the user runs `claude` there once.
 - The worker's mailbox is `<root>/delegate/<task>/` on its machine, holding the brief,
   reviews, `REPORT.md` and `.task.json`. A task with `--branch` works in `<clone>.<task>`.
 - `clean` deletes a branch nothing was committed on. It deletes one with commits only when

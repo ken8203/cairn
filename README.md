@@ -111,6 +111,9 @@ name = "devbox"  # an ssh destination, and a Rex host of that name
 Each needs cairn and Rex. A command can list the machines instead, as for a cloud pool:
 [config and output](docs/reference.md#machines).
 
+`cairn machines setup mac-mini --from devbox` copies logins and clones to a new machine and
+checks that it can take a worker ([setting up a machine](docs/reference.md#setting-up-a-machine)).
+
 An agent hands a task to one with a folder holding `brief.md`:
 
 ```sh
