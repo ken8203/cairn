@@ -250,6 +250,40 @@ func TestCleanNothing(t *testing.T) {
 	}
 }
 
+func TestCleanFreesTheName(t *testing.T) {
+	home, clone, _ := clones(t)
+	prs, _ := fakeGH(t)
+	prs(`[]`)
+	box := filepath.Join(home, "code", "delegate", "fix")
+	plan := Plan{Root: "~/code", Task: "fix", Repo: "api"}
+	task(t, clone, "fix", "feat/fix")
+	if err := os.WriteFile(filepath.Join(box, "REPORT.md"), []byte("first\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := op("prepare", plan, &Places{}); err == nil {
+		t.Error("prepare took the name of a task nobody cleaned")
+	}
+
+	cleaned(t, "fix")
+	if err := op("prepare", plan, &Places{}); err != nil {
+		t.Fatalf("prepare after clean: %v", err)
+	}
+	task(t, clone, "fix", "feat/again")
+	if _, err := os.Stat(filepath.Join(box, "REPORT.md")); !os.IsNotExist(err) {
+		t.Errorf("the new task has the old report: %v", err)
+	}
+	if err := op("prepare", plan, &Places{}); err == nil {
+		t.Error("prepare took the name of the new task")
+	}
+	old, _ := filepath.Glob(box + ".*/REPORT.md")
+	if len(old) != 1 {
+		t.Fatalf("the old mailbox is gone: %q", old)
+	}
+	if b, _ := os.ReadFile(old[0]); string(b) != "first\n" {
+		t.Errorf("old report = %q", b)
+	}
+}
+
 func TestCollect(t *testing.T) {
 	home, _, _ := clones(t)
 	box := filepath.Join(home, "code", "delegate", "fix")

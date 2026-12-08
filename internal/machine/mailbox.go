@@ -17,12 +17,14 @@ import (
 
 // A task's mailbox is <root>/delegate/<task> on its machine: the brief and reviews going
 // out, the report coming back, and .task.json. A task on a branch also has the worktree
-// <clone>.<task>, whose branch starts at refs/delegate/<task> in the clone.
+// <clone>.<task>, whose branch starts at refs/delegate/<task> in the clone. `clean` marks
+// the mailbox .cleaned; the next task of that name moves it to <task>.<time>.
 
 const (
-	// ReportFile is the worker's to write, RecordFile cairn's.
-	ReportFile = "REPORT.md"
-	RecordFile = ".task.json"
+	// ReportFile is the worker's to write, the others cairn's.
+	ReportFile  = "REPORT.md"
+	RecordFile  = ".task.json"
+	cleanedFile = ".cleaned"
 )
 
 var taskPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
@@ -159,6 +161,12 @@ func exists(box string) error {
 	return fmt.Errorf("mailbox %s already exists", box)
 }
 
+// retired reports whether `clean` is done with a mailbox, which frees its task's name.
+func retired(box string) bool {
+	_, err := os.Lstat(filepath.Join(box, cleanedFile))
+	return err == nil
+}
+
 // Git is the trimmed stdout of git run in dir.
 func Git(dir string, args ...string) (string, error) {
 	out, err := GitOutput(dir, args...)
@@ -180,7 +188,7 @@ func prepare(p Plan) (Places, error) {
 	if err != nil {
 		return Places{}, err
 	}
-	if _, err := os.Lstat(box); err == nil {
+	if _, err := os.Lstat(box); err == nil && !retired(box) {
 		return Places{}, exists(box)
 	}
 	places := Places{Mailbox: box}
@@ -237,6 +245,12 @@ func createMailbox(b Box) (struct{}, error) {
 	}
 	if err := os.MkdirAll(filepath.Dir(box), 0o755); err != nil {
 		return struct{}{}, err
+	}
+	// Kept under a name with a dot, which no task can have.
+	if retired(box) {
+		if err := os.Rename(box, box+"."+time.Now().UTC().Format("20060102T150405.000")); err != nil {
+			return struct{}{}, err
+		}
 	}
 	if err := os.Mkdir(box, 0o755); errors.Is(err, fs.ErrExist) {
 		return struct{}{}, exists(box)

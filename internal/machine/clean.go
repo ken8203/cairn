@@ -100,6 +100,9 @@ func clean(t taskAt) (removal, error) {
 		}
 		did = append(did, dropped...)
 	}
+	if err := write(box, File{Name: cleanedFile, Mode: 0o644}); err != nil {
+		return removal{}, err
+	}
 	return removal{append(did, "kept the mailbox "+box)}, nil
 }
 
