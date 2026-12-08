@@ -84,6 +84,7 @@ cairn done <step>      tick a free-text or worker step
 cairn untick <step>    untick one
 cairn wait             block until a worker on the trail has news, printed as JSON
 cairn note <text>      append a note
+cairn machines         your other machines: up or not, load, busy agents
 cairn panel            show or hide the trail beside this pane
 ```
 
@@ -93,6 +94,19 @@ also take part of a text step; `link` wants the whole text, on one row
 and uses letters, digits, `.`, `_` and `-`.
 
 `cairn --help` lists every command.
+
+## Machines
+
+Agents that work on other machines need to know which one is free. List yours in
+`~/.cairn/config.toml`, and `cairn machines` shows which are up and how busy:
+
+```toml
+[[machines]]
+name = "devbox"  # an ssh destination, and a Rex host of that name
+```
+
+Each needs cairn and Rex. A command can list the machines instead, as for a cloud pool:
+[config and output](docs/reference.md#machines).
 
 ## Panel
 

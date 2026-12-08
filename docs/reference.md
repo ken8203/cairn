@@ -7,6 +7,7 @@ use; this picks up where it stops.
 - [Trails](#trails)
 - [Workers](#workers)
 - [Waiting for workers](#waiting-for-workers)
+- [Machines](#machines)
 - [Sessions](#sessions)
 - [State](#state)
 - [Folders](#folders)
@@ -196,6 +197,122 @@ Nothing else is recorded, and the worker step is not ticked: `cairn done <host>/
 once you are finished with the worker. cairn only watches; it never sends a worker input, starts one or
 ends one.
 
+## Machines
+
+`cairn machines [--json]` lists the machines agents can work on and what each is doing. You
+name them in `config.toml` in `${CAIRN_HOME:-~/.cairn}`. The file is optional: without it,
+the command says how to add a machine.
+
+```toml
+[agents.claude]
+args = ["--permission-mode", "auto", "--model", "{model}", "--effort", "{effort}"]
+
+[dispatch]                       # for every machine
+root = "~/code"
+logins = [".config/gh/hosts.yml"]
+
+[[machines]]                     # one you keep running
+name = "mac-mini"                # its ssh destination and Rex host too
+cairn = "~/.local/bin/cairn"
+
+[[pools]]                        # the ones a command lists
+name = "cloud"
+list = "acme-cloud machines --json"
+wrap = ["nice", "-n", "10"]
+```
+
+| Key | In | Meaning |
+| --- | --- | --- |
+| `name` | `[[machines]]`, `[[pools]]` | letters, digits, `.`, `_` and `-`, starting with a letter or digit; no two alike, and no pool named `static` |
+| `ssh` | `[[machines]]` | the ssh destination; `name` if left out |
+| `rex` | `[[machines]]` | a `rex hosts` label or a Rex server's address; `name` if left out |
+| `list` | `[[pools]]` | the command that [lists the pool](#pools) |
+| `cairn` | all three | how the machine's shell runs cairn; `cairn` if left out |
+| `root` | all three | the folder its repos are in, `~` being its home; `~/code` if left out |
+| `wrap` | all three | a command prefix its agents run under; none if left out |
+| `logins` | all three | the logins its agents need, as paths in the home folder |
+| `args` | `[agents.<name>]` | the arguments an agent starts with |
+
+"All three" are `[dispatch]`, `[[machines]]` and `[[pools]]`: a machine's own key wins over
+its pool's, which wins over `[dispatch]`'s, and `wrap = []` or `logins = []` wins with
+nothing. `root`, `wrap`, `logins` and `[agents]` say how workers run, which
+`cairn machines` doesn't use. A key cairn doesn't know is an error.
+
+### Pools
+
+A pool's `list` runs through `sh -c`, has 30 seconds to answer, and prints a JSON array:
+
+```json
+[
+  {"name": "cloud-a", "state": "running",
+   "load": {"cpus": 8, "load1": 2.1, "mem_used": 12884901888, "mem_total": 33554432000}},
+  {"name": "cloud-b", "state": "stopped", "wake": "acme-cloud start b"}
+]
+```
+
+| Field | Meaning |
+| --- | --- |
+| `name` | required, like a config name, and no other machine's |
+| `state` | required; cairn asks only `running` machines anything, and shows any other state as it is |
+| `ssh`, `rex` | as in `[[machines]]` |
+| `wake` | a command that starts the machine; cairn shows it and never runs it |
+| `load` | how busy it is, memory in bytes; `cpus` must be above 0. With it, cairn doesn't measure the machine |
+
+Other fields are ignored, `root`, `wrap`, `logins` and `cairn` among them: how to run
+workers comes from `config.toml` alone, the pool's `[[pools]]` section or `[dispatch]`.
+When the command fails, or prints anything but such an array, the pool is one row in state
+`error` and the other machines are listed as usual.
+
+### What a machine is asked
+
+Every `[[machines]]` entry counts as `running`. cairn asks all the running machines at once:
+
+- **Agents**, from its Rex server, with the script [worker steps](#workers) use. An agent
+  is a terminal whose running program reports program status; it is busy while any of its
+  reports is `working` or `blocked`. A report left by a program that has ended, as in a
+  shell whose agent quit, doesn't count.
+- **Load**, unless its pool gave it: `ssh <ssh> -- cairn __machine load`, with
+  `BatchMode=yes` so ssh never prompts. The machine needs cairn installed, and `cairn` set
+  to its path when a non-interactive ssh doesn't find it on `PATH`. On Linux the numbers
+  come from `/proc`, memory used being the total less what is available; on macOS from
+  `sysctl` and `vm_stat`, used being app, wired and compressed memory, as Activity Monitor
+  counts it.
+
+`cairn __machine <op>` is cairn talking to cairn, one JSON line an op: `version` prints
+`{"protocol":1}` and `load` prints `{"os","cpus","load1","mem_used","mem_total"}`. cairn
+asks for the version first. When the machine's is older it reports
+`upgrade cairn on <machine>`, and when it is newer, `upgrade cairn here`.
+
+### Output
+
+```
+NAME      SOURCE  STATE    REX  CPU  LOAD1  MEMORY      AGENTS  BUSY
+mac-mini  static  running  ok   10   1.50   18.2/32.0G  2       1
+cloud-a   cloud   running  ok   8    2.10   12.0/31.2G  0       0
+cloud-b   cloud   stopped  -    -    -      -           -       -
+```
+
+`REX` is `ok`, or `down` when a running machine's server doesn't answer. `MEMORY` is used
+and total in GiB. Under the table comes a line for each thing that went wrong, as
+`cloud-a: upgrade cairn on cloud-a`. The command still exits 0; it fails only on a config
+it can't read.
+
+`--json` prints the same as an array, `[]` without machines:
+
+```json
+[{"name":"mac-mini","source":"static","state":"running","ssh":"mac-mini","rex":"mac-mini",
+  "load":{"os":"darwin","cpus":10,"load1":1.5,"mem_used":19542101197,"mem_total":34359738368},
+  "agents":{"total":2,"busy":1}}]
+```
+
+- `source` is `static` or the pool's name; `state` is `running`, `error`, or the pool's word.
+- `ssh` and `rex` are how cairn reaches the machine; a failed pool's row has neither.
+- `agents` is there only when the machine's Rex answered.
+- `load` is there when known; `os` is left out of a pool's own numbers.
+- `wake` is the pool's; `errors` is a list of what went wrong. Both are left out when empty.
+
+Fields may be added; existing ones keep their meaning.
+
 ## Sessions
 
 A session is keyed by `$CODEX_THREAD_ID`, else `$CLAUDE_CODE_SESSION_ID`, else the pane
@@ -245,6 +362,7 @@ All of cairn's state lives in `${CAIRN_HOME:-~/.cairn}`:
 
 ```
 ~/.cairn/
+  config.toml                          your machines, which you write (see Machines)
   trails/<name>.md                     the trails
   sessions/<key>.json                  each session's trail, PRs and places
   panes/<pane-key>                     the last agent session that ran cairn in a pane
