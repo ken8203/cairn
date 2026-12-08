@@ -4,6 +4,7 @@ import (
 	"cmp"
 	json "encoding/json/v2"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -63,6 +64,8 @@ session that joins it. cairn's agent hook records the PRs each session touches.
                              all but start and signal take --machine <name> when the task
                              is not on this session's trail
   cairn worker signal done|partial|blocked <message>   run by a worker, to report
+  cairn prune [--apply] [--machine <name>]   what finished tasks left on the machines;
+                             --apply removes the lines marked prune
   cairn edit [name]          open a trail in $EDITOR
   cairn watch [pane] [--dir <path>]   keep a pane's view on screen (the panel)
   cairn panel [--close] [pane]   show or hide a pane's panel in the terminal it runs in
@@ -270,6 +273,8 @@ func run(app ui.App, args []string) error {
 		return machinesCmd(configFile(sessions.Dir), args[1:])
 	case "worker":
 		return workerCmd(app, args[1:], func() (string, error) { return key(), enter(agent) })
+	case "prune":
+		return pruneCmd(app, args[1:])
 	case "__machine":
 		return machine.Serve(args[1:], os.Stdin, os.Stdout)
 	case "edit":
@@ -457,6 +462,25 @@ func machinesCmd(config string, args []string) error {
 		return printJSON(ms)
 	}
 	return machine.Write(os.Stdout, ms)
+}
+
+func pruneCmd(app ui.App, args []string) error {
+	flags := flag.NewFlagSet("prune", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	apply := flags.Bool("apply", false, "")
+	name := flags.String("machine", "", "")
+	if err := flags.Parse(args); err != nil || flags.NArg() > 0 {
+		return errors.New("usage: cairn prune [--apply] [--machine <name>]")
+	}
+	d, err := dispatcher(app)
+	if err != nil {
+		return err
+	}
+	if len(d.Config.Machines)+len(d.Config.Pools) == 0 {
+		fmt.Printf(noMachines, configFile(app.Sessions.Dir))
+		return nil
+	}
+	return d.Prune(*name, *apply, os.Stdout)
 }
 
 func skillsCmd(args []string) error {
