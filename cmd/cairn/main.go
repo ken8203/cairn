@@ -20,6 +20,7 @@ import (
 	"github.com/ken8203/cairn/internal/github"
 	"github.com/ken8203/cairn/internal/hook"
 	"github.com/ken8203/cairn/internal/host"
+	"github.com/ken8203/cairn/internal/machine"
 	"github.com/ken8203/cairn/internal/session"
 	"github.com/ken8203/cairn/internal/setup"
 	"github.com/ken8203/cairn/internal/skills"
@@ -49,6 +50,8 @@ session that joins it. cairn's agent hook records the PRs each session touches.
   cairn wait [--for <seconds>]   block until a worker on this session's trail has news,
                              and print it as one JSON line; exit 124 after <seconds>
   cairn note <text>          append a note
+  cairn machines [--json]    the machines in $CAIRN_HOME/config.toml: state, Rex, load
+                             and how many agents are busy
   cairn edit [name]          open a trail in $EDITOR
   cairn watch [pane] [--dir <path>]   keep a pane's view on screen (the panel)
   cairn panel [--close] [pane]   show or hide a pane's panel in the terminal it runs in
@@ -247,6 +250,10 @@ func run(app ui.App, args []string) error {
 			return errors.New("usage: cairn note <text>")
 		}
 		return trails.Note(name, strings.Join(args[1:], " "))
+	case "machines":
+		return machinesCmd(filepath.Join(sessions.Dir, "config.toml"), args[1:])
+	case "__machine":
+		return machine.Serve(args[1:], os.Stdout)
 	case "edit":
 		name := arg(1)
 		if name == "" && key() != "" {
@@ -403,6 +410,35 @@ func showTarget(args []string) (target, dir string, explicit bool, err error) {
 		}
 	}
 	return
+}
+
+const noMachines = `no machines configured; add one to %s:
+
+[[machines]]
+name = "devbox"  # its ssh destination and Rex host, unless ssh or rex say otherwise
+
+Pools and every key: https://github.com/ken8203/cairn/blob/main/docs/reference.md#machines
+`
+
+func machinesCmd(config string, args []string) error {
+	asJSON := slices.Equal(args, []string{"--json"})
+	if len(args) > 0 && !asJSON {
+		return errors.New("usage: cairn machines [--json]")
+	}
+	c, err := machine.ReadConfig(config)
+	if err != nil {
+		return err
+	}
+	if !asJSON && len(c.Machines)+len(c.Pools) == 0 {
+		fmt.Printf(noMachines, config)
+		return nil
+	}
+	ms := c.List()
+	machine.Probe(ms, host.RexAgents)
+	if asJSON {
+		return printJSON(ms)
+	}
+	return machine.Write(os.Stdout, ms)
 }
 
 func skillsCmd(args []string) error {
