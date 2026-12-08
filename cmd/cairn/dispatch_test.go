@@ -43,12 +43,14 @@ func TestDispatch(t *testing.T) {
 
 	write("bin/ssh", "#!/bin/sh\nwhile [ \"$1\" = -o ]; do shift 2; done\nshift\n[ \"$1\" != -- ] || shift\nexec sh -c \"$*\"\n")
 	write("bin/ps", "#!/bin/sh\necho '4242 1 null'\n")
+	write("bin/gh", "#!/bin/sh\necho '[{\"mergedAt\":\"2099-01-01T00:00:00Z\",\"isCrossRepository\":false}]'\n")
 	write("bin/rex", `#!/bin/sh
 dir=${0%/*}/..
 echo "${REX_SESSION-unset} $*" >> "$dir/rex.log"
 case $3 in
 do) cat > /dev/null; cat "$dir/sessions" ;;
 ls) grep -q fix-login "$dir/sessions" && echo '{"sessions":[{"session_id":"session:s9","label":"fix-login"}]}' || echo '{"sessions":[]}' ;;
+kill) echo '{"sessions":{}}' > "$dir/sessions" ;;
 new) cp "$dir/next" "$dir/sessions" ;;
 send) cat > "$dir/sent"; cp "$dir/next" "$dir/sessions" ;;
 capture) echo "the screen" ;;
@@ -176,5 +178,58 @@ esac
 	trail := read("cairn/trails/fix-login.md")
 	if want := "# fix-login\n\n- [ ] acme/api#12\n- [ ] worker devbox/fix-login\n\n## Notes\n- "; !strings.HasPrefix(trail, want) || !strings.HasSuffix(trail, " fix-login answered: -use main\n") {
 		t.Errorf("trail:\n%s", trail)
+	}
+
+	fails(claude, "cairn __machine collect on devbox: cairn: no REPORT.md in "+mailbox, "worker", "collect", "fix-login", "out")
+	write("code/delegate/fix-login/REPORT.md", "fixed\n")
+	git("code/api.fix-login", "commit", "-q", "--allow-empty", "-m", "fix login")
+	git("code/api.fix-login", "push", "-q", "origin", "HEAD:feat/login")
+	tip := git("code/api.fix-login", "rev-parse", "--short", "HEAD")
+	want = "branch: refs/remotes/devbox/feat/login (base " + base + ")\n" + tip + " fix login\nreport: out/REPORT.md\n"
+	if got := cairn("worker", "collect", "fix-login", "out"); got != want {
+		t.Errorf("collect = %q, want %q", got, want)
+	}
+	if got := read("out/REPORT.md"); got != "fixed\n" {
+		t.Errorf("report = %q", got)
+	}
+	if got := git("src/api", "rev-parse", "--short", "refs/remotes/devbox/feat/login"); got != tip {
+		t.Errorf("the branch came home at %s, not %s", got, tip)
+	}
+
+	os.Remove(filepath.Join(dir, "rex.log"))
+	want = "ticked devbox/fix-login on fix-login\n" +
+		"ended Rex session session:s9 on devbox\n" +
+		"removed the worktree " + clone + ".fix-login\n" +
+		"deleted the branch feat/login\n" +
+		"removed refs/delegate/fix-login\n" +
+		"kept the mailbox " + mailbox + "\n" +
+		"cleaned fix-login\n"
+	if got := cairn("worker", "clean", "fix-login"); got != want {
+		t.Errorf("clean = %q, want %q", got, want)
+	}
+	if log := read("rex.log"); !strings.Contains(log, "unset -S devbox-rex kill session:s9\n") {
+		t.Errorf("rex ran %s", log)
+	}
+	if got := git("code/api", "for-each-ref", "--format=%(refname)", "refs/delegate", "refs/heads"); got != "refs/heads/main" {
+		t.Errorf("refs left on the machine: %s", got)
+	}
+	if got := read("cairn/trails/fix-login.md"); !strings.Contains(got, "- [x] worker devbox/fix-login\n") {
+		t.Errorf("trail:\n%s", got)
+	}
+
+	// The name is free again, here from a session on another trail.
+	report("next", 5, "")
+	cairn("use", "second-try")
+	if got := cairn(start...); !strings.Contains(got, `"trail":"second-try","status":"working"`) {
+		t.Errorf("a second start = %s", got)
+	}
+	// Without a step on the trail, as after a start that failed.
+	cairn("use", "elsewhere")
+	fails(claude, "no worker fix-login on this session's trail; pass --machine", "worker", "clean", "fix-login")
+	if got := cairn("worker", "clean", "fix-login", "--machine", "devbox"); !strings.HasPrefix(got, "no step devbox/fix-login to tick\nended Rex session session:s9 on devbox\n") {
+		t.Errorf("clean off the trail = %q", got)
+	}
+	if got := read("cairn/trails/second-try.md"); !strings.Contains(got, "- [ ] worker devbox/fix-login\n") {
+		t.Errorf("trail:\n%s", got)
 	}
 }

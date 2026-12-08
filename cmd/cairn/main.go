@@ -58,7 +58,9 @@ session that joins it. cairn's agent hook records the PRs each session touches.
   cairn worker read <task>   the end of a worker's screen
   cairn worker followup <task> <review-N.md>   have it address a review
   cairn worker reply <task> <text>             give it a new turn, such as an answer
-                             read, followup and reply take --machine <name> when the task
+  cairn worker collect <task> <local-dir>      copy its report home and fetch its branch
+  cairn worker clean <task>  end it and remove its worktree; its mailbox is kept
+                             all but start and signal take --machine <name> when the task
                              is not on this session's trail
   cairn worker signal done|partial|blocked <message>   run by a worker, to report
   cairn edit [name]          open a trail in $EDITOR
