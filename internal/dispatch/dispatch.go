@@ -43,8 +43,10 @@ type Rex struct {
 	Sessions func(server, label string) ([]string, error)
 	// Workers are the Sessions with a worker window, the only ones cairn ends.
 	Workers func(server, label string) ([]string, error)
-	Kill    func(server string, ids []string) error
-	New     func(server, session, cwd string, command []string) error
+	// States is of every session, by label.
+	States func(server string) (map[string]machine.Session, error)
+	Kill   func(server string, ids []string) error
+	New    func(server, session, cwd string, command []string) error
 	// Agent is the worker's terminal in that session, its state from any report but the
 	// worker's signal.
 	Agent   func(server, session string) (Agent, bool, error)
@@ -329,14 +331,19 @@ func (d Dispatcher) pick(name, task string) (machine.Checked, error) {
 func (d Dispatcher) free(m machine.Machine, task string) error {
 	taken, err := d.Rex.Sessions(m.Rex, task)
 	switch {
-	case err != nil && m.Wake != "":
-		return fmt.Errorf("Rex on %s is unreachable; wake it with `%s`", m.Name, m.Wake)
 	case err != nil:
-		return fmt.Errorf("Rex on %s is unreachable: %w", m.Name, err)
+		return unreachable(m, err)
 	case len(taken) > 0:
 		return fmt.Errorf("Rex on %s already has a session %s; kill it or pick another task name", m.Name, task)
 	}
 	return nil
+}
+
+func unreachable(m machine.Machine, err error) error {
+	if m.Wake != "" {
+		return fmt.Errorf("Rex on %s is unreachable; wake it with `%s`", m.Name, m.Wake)
+	}
+	return fmt.Errorf("Rex on %s is unreachable: %w", m.Name, err)
 }
 
 func (d Dispatcher) find(name string) (machine.Machine, error) {

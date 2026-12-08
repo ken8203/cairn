@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -49,6 +50,11 @@ type fixture struct {
 	screen     string
 	captureErr error
 	onKill     func()
+	// states answers one call each, the last one for good.
+	states  []map[string]machine.Session
+	killErr error
+	// mu guards what machines swept at once both reach.
+	mu sync.Mutex
 }
 
 func newFixture(t *testing.T, config string) *fixture {
@@ -72,6 +78,8 @@ case "$5 $9" in
 *' has') cat "$dir/has" 2>/dev/null || echo '{"task":true}' ;;
 *' collect') cat "$dir/mail" 2>/dev/null || { echo 'cairn: no REPORT.md in /m/code/delegate/fix' >&2; exit 1; } ;;
 *' clean') echo '{"did":["removed the worktree /m/code/api.fix","kept the branch \\u001b[2Jfeat: no merged PR"]}' ;;
+*' scan') cat "$dir/scan" 2>/dev/null || echo '[]' ;;
+*' prune') cat "$dir/prune" 2>/dev/null || { echo 'cairn: disk full' >&2; exit 1; } ;;
 *) exit 255 ;;
 esac
 `
@@ -112,7 +120,23 @@ esac
 				if f.onKill != nil {
 					f.onKill()
 				}
-				return nil
+				return f.killErr
+			},
+			States: func(server string) (map[string]machine.Session, error) {
+				f.mu.Lock()
+				defer f.mu.Unlock()
+				if server == f.down {
+					return nil, errors.New("no server")
+				}
+				f.calls = append(f.calls, "states "+server)
+				if len(f.states) == 0 {
+					return nil, nil
+				}
+				states := f.states[0]
+				if len(f.states) > 1 {
+					f.states = f.states[1:]
+				}
+				return states, nil
 			},
 			New: func(server, session, cwd string, command []string) error {
 				f.calls = append(f.calls, fmt.Sprintf("new %s %s %s %q", server, session, cwd, command))
