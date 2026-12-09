@@ -1,8 +1,9 @@
 # AGENTS.md
 
-cairn is a Go CLI, shipped with a Claude Code and Codex plugin, that keeps a **trail** (an
-ordered checklist of PRs and free-text steps) for each agent session and records the PRs
-a session touches through agent hooks.
+cairn is a Go CLI, shipped with a Claude Code and Codex plugin, that runs agent work across
+PRs, repos and machines. Each agent session has a **trail**, an ordered checklist of PRs
+and free-text steps. Agent hooks record the PRs a session touches, and `cairn worker`
+starts agents on other machines that report back to the trail.
 
 ## Commands
 

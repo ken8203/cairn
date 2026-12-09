@@ -14,7 +14,7 @@ await new Promise((r) => ws.addEventListener("open", r));
 let id = 0; const wait = new Map();
 ws.addEventListener("message", (e) => { const m = JSON.parse(e.data); if (wait.has(m.id)) { wait.get(m.id)(m.result); wait.delete(m.id); } });
 const send = (method, params = {}) => new Promise((r) => { wait.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
-await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 660, deviceScaleFactor: 2, mobile: false });
+await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 2, mobile: false });
 await send("Page.navigate", { url: `file://${dir}/demo.html#t=0` });
 await new Promise((r) => setTimeout(r, 1500));
 const n = Math.round(fps * dur);

@@ -30,9 +30,10 @@ import (
 	"github.com/ken8203/cairn/internal/worker"
 )
 
-const help = `Where each chain of work stands. A trail is an ordered checklist of PRs and free-text
-steps (releases, flags, rollouts) that belongs to an agent session, and to any other
-session that joins it. cairn's agent hook records the PRs each session touches.
+const help = `Run agent work that spans PRs, repos and machines. A trail is an ordered checklist
+of PRs and free-text steps (releases, flags, rollouts) that belongs to an agent session,
+and to any other session that joins it. cairn's agent hook records the PRs each session
+touches, and a worker started on another machine is a step on the trail that started it.
 
   cairn [show] [--json] [--dir <path>]   this session's trail, else this folder's, and the PRs it touched
   cairn show --pane <key> [--json] [--dir <path>]   read another pane without changing sessions

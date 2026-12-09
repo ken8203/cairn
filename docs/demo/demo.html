@@ -1,161 +1,809 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><style>
-:root{--ink:#37352f;--dim:#8d887e;--faint:#bdb8ad;--green:#4d8a3c;--purple:#9b4f8a;--teal:#3b8a8f;--amber:#c08a1e;--claude:#d97757;--blue:#2f6db5;--bg:#f6f4ef;--panel:#faf9f6}
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+:root{
+  --paper:#f3eee3;
+  --paper2:#ebe4d5;
+  --contour:#ddd4c1;
+  --contour2:#cfc4ad;
+  --mapink:#7a7161;
+  --mapfaint:#aba18e;
+  --card:#fffdf8;
+  --card2:#f8f4eb;
+  --cardline:#e7e0d1;
+  --ink:#2b2823;
+  --dim:#867e6f;
+  --faint:#b5ac9a;
+  --orange:#d4701c;
+  --orange-soft:rgba(212,112,28,.12);
+  --teal:#23858b;
+  --teal-soft:rgba(35,133,139,.12);
+  --green:#2f8a3c;
+  --green-chip:#238636;
+  --amber:#b07806;
+  --amber-soft:rgba(176,120,6,.13);
+  --blue:#2f6db5;
+  --shadow:0 18px 44px rgba(52,40,24,.14), 0 3px 10px rgba(52,40,24,.08), 0 0 0 1px rgba(122,113,97,.18);
+  --mono:ui-monospace,"SF Mono",Menlo,Monaco,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",sans-serif;
+  --serif:"New York",Georgia,serif;
+}
 *{box-sizing:border-box}
-html,body{margin:0;width:1200px;height:660px;overflow:hidden}
-body{background:radial-gradient(120% 140% at 0% 0%,#f9d7b3 0%,#f0a868 38%,#e07a44 68%,#b9573a 100%);font:14px/21px ui-monospace,"SF Mono",Menlo,monospace;color:var(--ink);-webkit-font-smoothing:antialiased}
-.win{position:absolute;left:60px;top:30px;width:1080px;height:600px;border-radius:12px;background:var(--bg);overflow:hidden;
-  box-shadow:0 0 0 .5px rgba(60,30,10,.25),0 2px 6px rgba(70,30,10,.18),0 30px 70px rgba(70,30,10,.38)}
-.bar{height:36px;display:flex;align-items:center;padding:0 14px;gap:8px;font:12px -apple-system,BlinkMacSystemFont,sans-serif;color:#77736b}
-.dot{width:12px;height:12px;border-radius:50%}
-.bar .t{margin-left:14px}
-.term{position:absolute;left:0;right:0;top:36px;bottom:96px;padding:0 22px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
-.l{white-space:pre;height:21px}
-.dim{color:var(--dim)} .faint{color:var(--faint)} .g{color:var(--green)} .p{color:var(--purple)} .te{color:var(--teal)} .a{color:var(--amber)} .c{color:var(--claude)} .b{font-weight:700} .ln{color:var(--blue);text-decoration:underline;text-underline-offset:2px}
-.user{background:#ebe8e1;border-radius:4px;margin:0 -8px;padding:0 8px}
-.input{position:absolute;left:22px;right:22px;bottom:42px;height:42px;border:1px solid #cfcac0;border-radius:8px;padding:9px 12px;white-space:pre}
-.status{position:absolute;left:34px;bottom:12px;height:21px;white-space:pre;font-size:13px;border-radius:4px;padding:0 6px;margin-left:-6px}
-.cursor{display:inline-block;width:8px;height:17px;background:var(--ink);vertical-align:-3px;margin-left:1px}
-.layer{position:absolute;left:592px;top:44px;width:474px;height:542px;border-radius:10px;background:var(--panel);
-  box-shadow:0 0 0 .5px rgba(0,0,0,.18),0 12px 40px rgba(60,40,20,.28);transform-origin:100% 0;opacity:0}
-.layer .bar{height:30px;font-size:11.5px}
-.layer .body{position:absolute;top:30px;bottom:10px;left:0;right:0;padding:0 14px;font-size:13px;line-height:20px}
-.layer .l{height:20px;border-radius:4px;margin:0 -6px;padding:0 6px}
-.foot{position:absolute;left:14px;right:14px;bottom:0}
-.chip{color:#fff} .chip.g{background:#1f883d} .chip.p{background:#8250df} .chip.d{background:#59636e}
-.key{position:absolute;right:36px;bottom:104px;display:flex;gap:6px;transform-origin:100% 100%}
-.key span{font:600 16px -apple-system,sans-serif;color:#4a463f;background:#fff;border-radius:8px;min-width:34px;text-align:center;padding:7px 11px;box-shadow:0 1px 0 #cfc9bd,0 4px 12px rgba(0,0,0,.16)}
-.cap{position:absolute;left:0;right:0;bottom:30px;display:flex;justify-content:center}
-.cap div{font:600 19px/26px -apple-system,BlinkMacSystemFont,sans-serif;color:#fff;letter-spacing:.1px;background:rgba(60,25,10,.32);padding:8px 18px;border-radius:999px;display:flex;align-items:center;gap:10px;text-shadow:0 1px 2px rgba(0,0,0,.18)}
-.cap code{font:600 17px ui-monospace,"SF Mono",Menlo,monospace;background:rgba(255,255,255,.22);padding:1px 7px;border-radius:6px}
-</style></head><body>
-<div class="win">
-  <div class="bar"><div class="dot" style="background:#fe5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div><span class="t">✳ Claude Code — ~/acme/api</span></div>
-  <div class="term" id="term"></div>
-  <div class="input" id="input"></div>
-  <div class="status" id="status"></div>
-  <div class="layer" id="layer">
-    <div class="bar"><span id="label">›_ cairn</span></div>
-    <div class="body" id="panel"></div>
+html,body{margin:0;width:1280px;height:720px;overflow:hidden;background:var(--paper)}
+body{font:12px/18.5px var(--mono);color:var(--ink);-webkit-font-smoothing:antialiased;position:relative}
+
+.map-bg{position:absolute;inset:0;pointer-events:none}
+.map-frame{position:absolute;inset:12px;border:1px solid rgba(122,113,97,.22);border-radius:6px;pointer-events:none}
+.map-meta{position:absolute;font:600 9.5px/1 var(--mono);letter-spacing:1.1px;color:var(--mapfaint);text-transform:uppercase;pointer-events:none}
+.map-meta.tl{left:22px;top:21px}
+.map-meta.tr{right:22px;top:21px}
+.map-meta.bl{left:22px;bottom:19px}
+.map-meta.br{right:22px;bottom:19px}
+
+.cap-wrap{position:absolute;left:0;right:0;top:14px;display:flex;justify-content:center;pointer-events:none;z-index:30}
+.cap-pill{display:flex;align-items:center;gap:12px;background:#fffdf8;color:#2b2823;padding:6px 16px 6px 12px;border-radius:999px;
+  box-shadow:0 8px 24px rgba(45,35,20,.12),0 0 0 1px rgba(122,113,97,.22);font:600 13.5px/1.2 var(--sans);letter-spacing:-.1px}
+.pips{display:flex;align-items:center;gap:4px}
+.pip{height:6px;border-radius:999px;background:rgba(60,45,25,.16)}
+.pip.done{background:var(--green)}
+.pip.on{background:var(--orange)}
+
+.stage{position:absolute;inset:0;transform-origin:640px 360px}
+
+.wp{position:absolute;border:1.5px dashed rgba(122,113,97,.42);border-radius:12px;background:rgba(243,238,227,.55);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--mapink);font-family:var(--sans)}
+.wp-dot{width:10px;height:10px;border-radius:50%;background:var(--mapfaint);box-shadow:0 0 0 4px rgba(122,113,97,.16)}
+.wp-name{font:700 15px/1.1 var(--mono);color:#4f483d}
+.wp-spec{font:500 11.5px/1.2 var(--mono);color:var(--mapink)}
+.wp-tag{font:600 10px/1 var(--mono);letter-spacing:.7px;text-transform:uppercase;padding:3px 8px;border-radius:999px;background:rgba(122,113,97,.12);color:#5d5549}
+.wp-scan{position:absolute;inset:-2px;border-radius:13px;border:2px solid var(--orange);pointer-events:none;opacity:0}
+
+.sleep-wp{position:absolute;left:584px;top:636px;display:flex;align-items:center;gap:7px;padding:4px 10px;border-radius:999px;
+  border:1px dashed rgba(122,113,97,.4);background:rgba(243,238,227,.86);font:500 10.5px/1 var(--mono);color:var(--mapink)}
+.sleep-wp .sdot{width:6px;height:6px;border-radius:50%;border:1.5px solid var(--mapfaint)}
+
+.card{position:absolute;background:var(--card);border-radius:12px;overflow:hidden;box-shadow:var(--shadow)}
+.card-bar{height:34px;display:flex;align-items:center;gap:8px;padding:0 13px;border-bottom:1px solid var(--cardline);background:#f6f1e6;font:500 12px/1 var(--sans);color:var(--dim)}
+.dots{display:flex;gap:6px;margin-right:4px}
+.dot{width:10px;height:10px;border-radius:50%}
+.host-ic{width:14px;height:14px;stroke:var(--dim);fill:none;stroke-width:1.6;flex:none}
+.card-title{color:#2b2823;font:600 12px/1 var(--mono)}
+.card-sub{color:var(--dim);font:500 11px/1 var(--mono)}
+.role-chip{font:700 10px/1 var(--mono);letter-spacing:.4px;padding:3px 7px;border-radius:5px;text-transform:lowercase}
+.role-chip.coord{background:var(--orange-soft);color:var(--orange);border:1px solid rgba(232,135,58,.32)}
+.role-chip.codex{background:var(--teal-soft);color:var(--teal);border:1px solid rgba(79,180,186,.35)}
+.role-chip.claude{background:var(--orange-soft);color:var(--orange);border:1px solid rgba(232,135,58,.35)}
+.status-pill{margin-left:auto;display:flex;align-items:center;gap:6px;font:600 10.5px/1 var(--mono);padding:3px 8px;border-radius:999px;background:rgba(60,45,25,.06);color:var(--dim)}
+.status-pill.working{color:#4a443a;background:rgba(60,45,25,.08)}
+.status-pill.blocked{color:var(--amber);background:var(--amber-soft);box-shadow:0 0 0 1px rgba(240,180,58,.35)}
+.status-pill.done{color:var(--green);background:rgba(47,138,60,.12);box-shadow:0 0 0 1px rgba(47,138,60,.3)}
+.card-accent{position:absolute;left:0;right:0;top:0;height:2px;pointer-events:none;opacity:0}
+
+#coord-card{left:28px;top:60px;width:534px;height:622px}
+.coord-term{position:absolute;left:0;right:0;top:34px;bottom:84px;padding:12px 14px 6px;display:flex;flex-direction:column;justify-content:flex-start;overflow:hidden;font-size:11.3px;line-height:18.5px}
+.coord-input{position:absolute;left:14px;right:14px;bottom:38px;height:36px;border:1px solid #d9d1c0;border-radius:8px;background:#fffefb;
+  padding:8px 11px;white-space:pre;overflow:hidden;font:11.5px/18px var(--mono);color:var(--ink)}
+.coord-status{position:absolute;left:16px;right:16px;bottom:10px;height:22px;display:block;padding:0 8px;border-radius:5px;
+  font:11.5px/22px var(--mono);color:var(--dim);white-space:pre;overflow:hidden}
+.cursor{display:inline-block;width:6.5px;height:14px;background:var(--orange);vertical-align:-2.5px;margin-left:1px}
+
+#web-card{left:718px;top:60px;width:534px;height:294px;transform-origin:50% 50%}
+#ios-card{left:718px;top:384px;width:534px;height:298px;transform-origin:50% 50%}
+.out-term{position:absolute;left:0;right:0;top:34px;bottom:28px;padding:10px 14px 4px;display:flex;flex-direction:column;justify-content:flex-start;overflow:hidden;font-size:11.3px;line-height:18.5px}
+.out-foot{position:absolute;left:0;right:0;bottom:0;height:28px;padding:0 14px;border-top:1px solid var(--cardline);background:#f6f1e6;
+  display:flex;align-items:center;justify-content:space-between;font:10.5px/1 var(--mono);color:var(--faint)}
+
+.l{white-space:pre;height:18.5px;overflow:hidden;border-radius:4px;padding:0 4px;margin:0 -4px}
+.l.hi{position:relative}
+.dim{color:var(--dim)} .faint{color:var(--faint)} .g{color:var(--green)} .te{color:var(--teal)} .a{color:var(--amber)} .o{color:var(--orange)} .b{font-weight:700;color:#1f1c18}
+.ln{color:var(--blue);text-decoration:underline;text-underline-offset:2px}
+.u{background:#ede6d8;color:#2b2823;padding:1px 6px;border-radius:4px}
+.tbl-h{color:#867e6f;font-weight:600}
+.tbl-r{color:#3d3830}
+.tbl-r.pick{color:#1f1c18;background:rgba(212,112,28,.14)}
+
+.port{position:absolute;width:10px;height:10px;border-radius:50%;background:var(--paper);border:2px solid var(--mapfaint);transform:translate(-50%,-50%);z-index:12}
+
+.fx-svg{position:absolute;inset:0;pointer-events:none;z-index:15}
+.fx-html{position:absolute;inset:0;pointer-events:none;z-index:18}
+.pkt{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;
+  font:700 11.5px/1 var(--mono);color:#fff;white-space:nowrap;
+  box-shadow:0 8px 20px rgba(30,22,12,.28),0 0 0 2.5px rgba(243,238,227,.92)}
+.pkt.brief{background:var(--orange)}
+.pkt.pr{background:var(--green-chip)}
+.pkt.ask{background:#c98a18}
+.pkt.reply{background:#d46b2c}
+.pkt svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2;flex:none}
+
+#panel-card{position:absolute;right:28px;top:76px;width:548px;height:590px;background:#fffdf8;border-radius:12px;overflow:hidden;
+  box-shadow:0 26px 60px rgba(42,30,16,.18),0 0 0 1px rgba(122,113,97,.22);z-index:24;transform-origin:100% 50%;opacity:0}
+.p-bar{height:34px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;background:#f6f1e6;border-bottom:1px solid #e7e0d1;
+  font:600 12px/1 var(--mono);color:#2b2823}
+.p-bar .badge{font:600 10.5px/1 var(--mono);color:var(--orange);background:var(--orange-soft);padding:3px 8px;border-radius:999px}
+.p-body{position:absolute;top:34px;bottom:0;left:0;right:0;padding:16px 18px 12px;font:12.5px/23px var(--mono)}
+.p-row{display:block;white-space:pre;height:23px;line-height:23px;border-radius:5px;padding:0 6px;margin:0 -6px}
+.p-chip{display:inline-block;font:700 10.5px/15px var(--sans);color:#fff;background:var(--green-chip);
+  border-radius:4px;padding:0 7px;vertical-align:1px}
+.p-foot{position:absolute;left:18px;right:18px;bottom:10px;border-top:1px solid #e7e0d1;padding-top:8px;font:11.5px/18px var(--mono)}
+
+#monument{position:absolute;left:576px;top:248px;width:118px;padding:12px 10px 10px;border-radius:12px;
+  background:rgba(243,238,227,.94);border:1px solid rgba(122,113,97,.3);box-shadow:0 12px 30px rgba(52,40,24,.12);
+  display:flex;flex-direction:column;align-items:center;gap:6px;z-index:22;opacity:0}
+#monument .m-lbl{font:700 10px/1.2 var(--mono);letter-spacing:.7px;text-transform:uppercase;color:#6b6254;text-align:center}
+#monument .m-cnt{font:700 13px/1 var(--mono);color:#2d2924}
+
+.key-wrap{position:absolute;right:48px;bottom:76px;display:flex;gap:6px;z-index:35;pointer-events:none;opacity:0}
+.key-wrap span{font:700 15px/1 var(--sans);color:#23201c;background:#fbf8f1;border-radius:8px;min-width:34px;text-align:center;padding:8px 11px;
+  border:1px solid #cfc6b4;box-shadow:0 3px 0 #bfb49e, 0 8px 18px rgba(40,30,15,.22)}
+.key-wrap.down span{transform:translateY(2px);box-shadow:0 1px 0 #bfb49e, 0 4px 10px rgba(40,30,15,.18);background:#fff4e6;border-color:var(--orange)}
+
+.splash{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:40;pointer-events:none;opacity:0}
+.splash svg{overflow:visible}
+.splash h1{margin:2px 0 -4px;font:700 56px/1.05 var(--sans);letter-spacing:-1.8px;color:#24211c}
+.splash .tag{margin:0;font:500 22px/1.3 var(--serif);font-style:italic;color:#5a5245}
+.splash .sub{margin:4px 0 0;font:600 11.5px/1 var(--mono);letter-spacing:1.2px;text-transform:uppercase;color:var(--mapfaint)}
+.install-pill{margin-top:10px;position:relative;overflow:hidden;font:600 15px/1 var(--mono);color:#2b2823;background:#fffdf8;
+  padding:12px 22px;border-radius:10px;border:1px solid rgba(232,135,58,.42);box-shadow:0 14px 34px rgba(50,36,18,.22)}
+.install-pill .sheen{position:absolute;top:0;bottom:0;width:90px;background:linear-gradient(90deg,transparent,rgba(212,112,28,.12),transparent);transform:skewX(-18deg)}
+</style>
+</head>
+<body>
+
+<!-- Static SVG Topographic Map Background -->
+<svg class="map-bg" viewBox="0 0 1280 720" width="1280" height="720" aria-hidden="true">
+  <defs>
+    <radialGradient id="vign" cx="50%" cy="46%" r="68%">
+      <stop offset="0%" stop-color="#faf6ed" stop-opacity=".65"/>
+      <stop offset="70%" stop-color="#f3eee3" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#dfd5c1" stop-opacity=".55"/>
+    </radialGradient>
+    <pattern id="grid" width="64" height="64" patternUnits="userSpaceOnUse">
+      <path d="M 64 0 L 0 0 0 64" fill="none" stroke="#d9d0bd" stroke-width=".55" stroke-opacity=".42"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="720" fill="var(--paper)"/>
+  <rect width="1280" height="720" fill="url(#grid)"/>
+
+  <!-- Elevation contours around mac (left), cloud-a (top-right), devbox (bottom-right) -->
+  <g fill="none" stroke="var(--contour)" stroke-width="1.2">
+    <!-- Left peak (mac trailhead) - smooth closed organic loops -->
+    <path d="M -80 390 C -80 185, 110 92, 330 118 C 510 140, 620 245, 610 385 C 600 535, 480 680, 275 695 C 75 710, -80 580, -80 390 Z"/>
+    <path d="M 10 390 C 10 235, 150 160, 320 182 C 460 200, 545 280, 536 390 C 526 508, 430 618, 272 628 C 115 638, 10 535, 10 390 Z"/>
+    <path d="M 96 392 C 96 280, 195 225, 315 242 C 415 256, 474 316, 466 394 C 458 478, 385 554, 275 562 C 162 570, 96 495, 96 392 Z"/>
+    <path d="M 178 395 C 178 326, 238 292, 312 304 C 372 314, 408 352, 402 400 C 396 452, 348 498, 280 502 C 212 506, 178 460, 178 395 Z" stroke="var(--contour2)"/>
+
+    <!-- Upper-right peak (cloud-a) -->
+    <path d="M 665 190 C 695 55, 865 -15, 1085 15 C 1255 40, 1320 155, 1295 275 C 1265 385, 1080 410, 890 380 C 735 355, 645 290, 665 190 Z"/>
+    <path d="M 735 195 C 765 95, 900 40, 1075 65 C 1205 85, 1250 175, 1225 255 C 1195 335, 1050 355, 905 330 C 785 310, 715 265, 735 195 Z"/>
+    <path d="M 810 198 C 835 130, 935 92, 1060 112 C 1150 128, 1180 185, 1158 240 C 1132 295, 1025 305, 920 288 C 835 275, 795 245, 810 198 Z" stroke="var(--contour2)"/>
+    <path d="M 895 202 C 915 164, 975 145, 1045 158 C 1095 168, 1110 200, 1095 228 C 1078 256, 1015 262, 955 252 C 908 244, 885 228, 895 202 Z" stroke="var(--contour2)"/>
+
+    <!-- Lower-right peak (devbox) -->
+    <path d="M 645 535 C 675 415, 845 360, 1060 390 C 1245 415, 1325 515, 1295 635 C 1265 745, 1045 770, 855 735 C 705 705, 620 630, 645 535 Z"/>
+    <path d="M 720 540 C 750 450, 885 410, 1055 435 C 1190 455, 1245 530, 1220 615 C 1195 695, 1030 715, 880 688 C 765 668, 700 610, 720 540 Z"/>
+    <path d="M 800 542 C 825 482, 925 455, 1045 474 C 1135 488, 1175 540, 1152 595 C 1128 650, 1015 662, 910 644 C 828 630, 785 590, 800 542 Z" stroke="var(--contour2)"/>
+    <path d="M 890 545 C 908 510, 968 496, 1035 508 C 1085 518, 1105 548, 1090 578 C 1074 606, 1010 614, 950 603 C 905 595, 880 572, 890 545 Z" stroke="var(--contour2)"/>
+
+    <!-- Subtle saddle contours across the corridor -->
+    <path d="M 555 24 C 605 110, 622 250, 610 370 C 598 490, 618 620, 668 708" stroke-opacity=".6"/>
+    <path d="M 605 18 C 645 115, 655 255, 645 365 C 636 475, 658 605, 712 708" stroke-opacity=".45"/>
+  </g>
+
+  <!-- Tiny elevation labels on contours -->
+  <g fill="#a39883" font-family="ui-monospace,SF Mono,Menlo,monospace" font-size="9" letter-spacing=".5">
+    <text x="582" y="138">1420m</text>
+    <text x="618" y="362">1380m</text>
+    <text x="586" y="576">1460m</text>
+  </g>
+  <rect width="1280" height="720" fill="url(#vign)"/>
+</svg>
+
+<div class="map-frame"></div>
+<div class="map-meta tl">CAIRN · FIELD DISPATCH</div>
+<div class="map-meta tr">TRAIL: CHECKOUT-V2</div>
+<div class="map-meta bl">3 MACHINES · 1 TRAIL</div>
+<div class="map-meta br">SCALE 1:24000</div>
+
+<div class="cap-wrap" id="cap"></div>
+
+<div class="stage" id="stage">
+  <!-- Map Waypoints (visible before outpost cards materialize) -->
+  <div class="wp" id="wp-web" style="left:718px;top:60px;width:534px;height:294px;opacity:0">
+    <div class="wp-scan" id="scan-web"></div>
+    <div class="wp-dot"></div>
+    <div class="wp-name">cloud-a</div>
+    <div class="wp-spec">cloud · 8 CPU · load 0.40 · 0 busy</div>
+    <div class="wp-tag">ready · lowest load/cpu</div>
   </div>
-  <div class="key" id="key"></div>
+  <div class="wp" id="wp-ios" style="left:718px;top:384px;width:534px;height:298px;opacity:0">
+    <div class="wp-scan" id="scan-ios"></div>
+    <div class="wp-dot"></div>
+    <div class="wp-name">devbox</div>
+    <div class="wp-spec">static · 10 CPU · load 1.50 · 0 busy</div>
+    <div class="wp-tag">ready · idle host</div>
+  </div>
+
+  <!-- Quiet sleeping cloud pool host -->
+  <div class="sleep-wp" id="sleep-wp" style="left:572px;opacity:0">
+    <span class="sdot"></span><span>cloud-b · stopped</span>
+  </div>
+
+  <!-- Coordinator Card (mac) -->
+  <div class="card" id="coord-card">
+    <div class="card-accent" id="coord-accent"></div>
+    <div class="card-bar">
+      <div class="dots"><div class="dot" style="background:#fe5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div></div>
+      <svg class="host-ic" viewBox="0 0 18 18"><rect x="3" y="3.5" width="12" height="8" rx="1.2"/><path d="M1.2 14.5h15.6"/></svg>
+      <span class="card-title">mac</span>
+      <span class="card-sub">~/acme/api</span>
+      <span class="role-chip coord">coordinator</span>
+      <span class="status-pill" id="coord-pill">idle</span>
+    </div>
+    <div class="coord-term" id="coord-term"></div>
+    <div class="coord-input" id="coord-input"></div>
+    <div class="coord-status" id="coord-status"></div>
+  </div>
+
+  <!-- Outpost Card 1: cloud-a (Codex) -->
+  <div class="card" id="web-card">
+    <div class="card-accent" id="web-accent"></div>
+    <div class="card-bar">
+      <svg class="host-ic" viewBox="0 0 18 18"><rect x="2" y="2.5" width="14" height="5.5" rx="1.5"/><rect x="2" y="10" width="14" height="5.5" rx="1.5"/><circle cx="5" cy="5.25" r=".7"/><circle cx="5" cy="12.75" r=".7"/></svg>
+      <span class="card-title">cloud-a</span>
+      <span class="card-sub">web.checkout-web</span>
+      <span class="role-chip codex">codex</span>
+      <span class="status-pill working" id="web-pill">working</span>
+    </div>
+    <div class="out-term" id="web-term"></div>
+    <div class="out-foot"><span>~/code/web.checkout-web</span><span id="web-foot-r">rex: checkout-web</span></div>
+  </div>
+
+  <!-- Outpost Card 2: devbox (Claude) -->
+  <div class="card" id="ios-card">
+    <div class="card-accent" id="ios-accent"></div>
+    <div class="card-bar">
+      <svg class="host-ic" viewBox="0 0 18 18"><rect x="2" y="2.5" width="14" height="5.5" rx="1.5"/><rect x="2" y="10" width="14" height="5.5" rx="1.5"/><circle cx="5" cy="5.25" r=".7"/><circle cx="5" cy="12.75" r=".7"/></svg>
+      <span class="card-title">devbox</span>
+      <span class="card-sub">ios.checkout-ios</span>
+      <span class="role-chip claude">claude</span>
+      <span class="status-pill working" id="ios-pill">working</span>
+    </div>
+    <div class="out-term" id="ios-term"></div>
+    <div class="out-foot"><span>~/code/ios.checkout-ios</span><span id="ios-foot-r">rex: checkout-ios</span></div>
+  </div>
+
+  <!-- Anchor Ports -->
+  <div class="port" id="port-m1" style="left:562px;top:245px;opacity:0"></div>
+  <div class="port" id="port-m2" style="left:562px;top:465px;opacity:0"></div>
+  <div class="port" id="port-w" style="left:718px;top:205px;opacity:0"></div>
+  <div class="port" id="port-i" style="left:718px;top:515px;opacity:0"></div>
+
+  <!-- SVG Trails, Signal Beams, Ripples & Sparks -->
+  <svg class="fx-svg" id="fx-svg" viewBox="0 0 1280 720" width="1280" height="720"></svg>
+  <!-- HTML Packet Pills -->
+  <div class="fx-html" id="fx-html"></div>
+
+  <!-- Mini Stone Progress Monument during Panel Finale -->
+  <div id="monument">
+    <svg width="76" height="76" viewBox="0 0 128 128" id="mini-cairn"></svg>
+    <div class="m-lbl">trail stones</div>
+    <div class="m-cnt" id="monument-cnt">1 / 8 done</div>
+  </div>
+
+  <!-- Floating Cairn Panel -->
+  <div id="panel-card">
+    <div class="p-bar">
+      <span id="panel-title">›_ cairn · checkout-v2 1/8</span>
+      <span class="badge">⌃⌘P panel</span>
+    </div>
+    <div class="p-body" id="panel-body"></div>
+  </div>
+
+  <div class="key-wrap" id="key-wrap"></div>
 </div>
+
+<!-- Intro & Outro Splashes -->
+<div class="splash" id="intro">
+  <svg width="124" height="124" viewBox="0 0 128 128" id="intro-logo"></svg>
+  <h1>cairn</h1>
+  <p class="tag">Lay the trail. Send agents down it.</p>
+  <p class="sub">PRs · repos · machines · one checklist</p>
+</div>
+
+<div class="splash" id="outro">
+  <svg width="96" height="96" viewBox="0 0 128 128" id="outro-logo"></svg>
+  <h1>cairn</h1>
+  <p class="tag">Lay the trail. Send agents down it.</p>
+  <div class="install-pill">go install github.com/ken8203/cairn/cmd/cairn@latest<div class="sheen" id="sheen"></div></div>
+</div>
+
 <script>
-const ask = "Retry failed checkouts in api, then open the PR";
-const bash = (cmd) => `<span class="g">⏺</span> <span class="b">Bash</span>(${cmd})`;
-const out = (s) => `  <span class="dim">⎿  ${s}</span>`;
-// [time, html, typing duration]
-const lines = [
-  [0, `<span class="user">&gt; Pick up the checkout-v2 trail</span>`], [0, ``],
-  [0, bash("cairn use checkout-v2")], [0, out("checkout-v2  0/6 done  ▶ api#118 Add the checkout API")], [0, ``],
-  [0, `<span class="user">&gt; Merge the checkout API once it's approved</span>`], [0, ``],
-  [0, bash("gh pr merge 118 --squash")], [0, out("✓ Squashed and merged acme/api#118 (Add the checkout API)")],
-  [0, `⏺ acme/api#118 is merged. Next on the trail: acme/web#45.`], [0, ``],
-  [2.5, `<span class="user">&gt; ${ask}</span>`], [2.5, ``],
-  [3.0, bash("go test ./checkout/...")], [3.4, out("ok    acme/api/checkout    0.41s")],
-  [4.1, bash("gh pr create --fill")], [4.6, out("https://github.com/acme/api/pull/121")], [5.6, ``],
-  [5.8, `⏺ acme/api#121 is open. Still to do, kept on the cairn trail:`, 0.9],
-  [6.8, `  1. Release api 1.4 to ship the retries. Say when, and I'll run it.`, 0.8],
-  [7.7, `  2. acme/web#45: point the checkout page at the retry API.`, 0.7],
-  [8.5, `  3. In staging, enable CHECKOUT_V2 and try a declined card.`, 0.7],
-];
-// [time, label, hold]
-const keys = [[9.6, "⌃ ⌘ P", 1.0], [11.8, "r"], [13.4, "e"], [14.3, "o"], [15.7, "esc"],
-  [17.6, "d"], [19.4, "d"], [20.6, "⌃ ⌘ P", 1.0]];
-const added = "update the status page";
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const ease = (x) => 1 - Math.pow(1 - clamp(x), 3);
+const easeIn = (x) => Math.pow(clamp(x), 2.4);
+const inout = (x) => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const spring = (x) => { if (x <= 0) return 0; if (x >= 1) return 1; return 1 - Math.exp(-7.2 * x) * Math.cos(10.5 * x); };
 const pulse = (t, at, dur) => (t >= at && t < at + dur) ? Math.sin(Math.PI * (t - at) / dur) : 0;
-const glow = (a) => a > 0 ? `rgba(217,119,87,${(0.22 * a).toFixed(3)})` : "transparent";
-function typed(html, frac) {
-  const text = html.replace(/<[^>]+>/g, "").replace(/&gt;/g, ">");
-  let left = Math.round(text.length * clamp(frac)), out = "", i = 0;
-  while (i < html.length) {
-    if (html[i] === "<") { const j = html.indexOf(">", i); out += html.slice(i, j + 1); i = j + 1; continue; }
-    if (left <= 0) { i++; continue; }
-    if (html.startsWith("&gt;", i)) { out += "&gt;"; i += 4; } else out += html[i++];
-    left--;
+
+const STONES = [
+  `<g transform="rotate(-2 64 103)"><path d="M18 104c0-9 18-15 44-15s48 5 48 14-20 14-46 14-46-4-46-13z" fill="#6f6a62"/><path d="M30 98c6-4 18-6 32-6s24 1 32 4c-8-1-18-2-31-2s-25 2-33 4z" fill="#fff" fill-opacity=".16"/></g>`,
+  `<g transform="rotate(4 61 81)"><path d="M28 81c1-8 15-12 34-12s32 4 32 11-13 12-33 12-34-3-33-11z" fill="#8c867c"/><path d="M38 76c5-3 13-4 23-4s18 1 23 3c-6-1-14-1-23-1s-17 1-23 2z" fill="#fff" fill-opacity=".16"/></g>`,
+  `<g transform="rotate(-5 65 60)"><path d="M42 60c0-6 10-10 23-10s22 4 22 10-9 10-23 10-22-4-22-10z" fill="#a8a297"/><path d="M49 56c4-2 9-3 16-3s12 1 15 2c-4 0-9-1-15-1s-12 1-16 2z" fill="#fff" fill-opacity=".16"/></g>`,
+  `<g transform="rotate(6 63 43)"><path d="M47 43c1-5 7-8 16-8s16 3 16 8-7 8-16 8-17-3-16-8z" fill="#c2bcb1"/><path d="M55 40c2-1 6-2 10-2s8 1 10 2c-3 0-6-1-10-1s-7 1-10 1z" fill="#fff" fill-opacity=".16"/></g>`,
+  `<g transform="rotate(-10 64 28)"><path d="M55 28c0-4 4-6 9-6s10 2 10 6-5 7-10 7-9-3-9-7z" fill="#e8873a"/><ellipse cx="61" cy="25.5" rx="3.2" ry="1.6" fill="#fff" fill-opacity=".35"/></g>`
+];
+
+function stackedLogoSVG(t, startAt) {
+  let out = "";
+  for (let i = 0; i < STONES.length; i++) {
+    const u = clamp((t - (startAt + i * 0.11)) / 0.42);
+    const s = spring(u);
+    const dy = (1 - s) * -32;
+    const op = clamp(u * 2.5);
+    out += `<g opacity="${op.toFixed(3)}" transform="translate(0 ${dy.toFixed(2)})">${STONES[i]}</g>`;
+  }
+  const ringU = (t - (startAt + 0.62)) / 0.55;
+  if (ringU > 0 && ringU < 1) {
+    out += `<circle cx="64" cy="28" r="${(10 + 36 * ease(ringU)).toFixed(1)}" fill="none" stroke="#e8873a" stroke-width="2" opacity="${(0.75 * (1 - ringU)).toFixed(3)}"/>`;
   }
   return out;
 }
-function editor(t) {
-  const step = (x) => `<span class="dim">- [ ]</span> ${x}`;
-  const file = ["<span class='b p'># checkout-v2</span>", "", step("acme/api#118"), step("acme/api#121"), step("acme/web#45"), step("acme/ios#77"),
-    step("release api 1.4"), step("staging: enable CHECKOUT_V2"), step("announce checkout v2")];
-  const opened = t >= 14.3, insert = t >= 14.3 && t < 15.7;
-  const typedText = "- [ ] " + added, n = Math.round(typedText.length * clamp((t - 14.45) / 1.0));
-  if (opened) file.push(n <= 6 ? `<span class="dim">${typedText.slice(0, n)}</span>` : step(typedText.slice(6, n)));
-  else file.push("");
-  const row = opened ? 9 : Math.min(8, Math.max(0, Math.floor((t - 13.75) / 0.045)));
-  const col = opened ? n : 0;
-  const cur = (i, h) => {
-    if (i !== row) return h;
-    const plain = h.replace(/<[^>]+>/g, "");
-    const block = `<span style="background:#37352f;color:#faf9f6">${plain[col] ?? " "}</span>`;
-    return insert ? h + `<span style="border-left:2px solid #37352f"></span>` : (col < plain.length ? `${plain.slice(0, col)}${block}${plain.slice(col + 1)}` : h + block);
-  };
-  const lines = file.map((h, i) => `<div class="l"><span class="faint">${String(i + 1).padStart(3)} </span>${cur(i, h)}</div>`).join("");
-  const cmd = t >= 15.95 ? ":wq".slice(0, Math.round(3 * clamp((t - 15.95) / 0.35))) : insert ? "-- INSERT --" : "";
-  return lines + `<div class="l" style="background:#e9e5dc"> checkout-v2.md${opened ? " [+]" : ""}<span style="float:right">${row + 1},${col + 1}  All </span></div>` +
-    `<div class="l">${cmd === "-- INSERT --" ? `<span class="b">${cmd}</span>` : cmd}</div>`;
+
+const WEB_CURVE = [[562, 245], [618, 245], [652, 205], [718, 205]];
+const IOS_CURVE = [[562, 465], [618, 465], [652, 515], [718, 515]];
+const SLEEP_PATH = "M 562 595 C 586 604, 598 622, 608 636";
+const pathStr = (c) => `M ${c[0][0]} ${c[0][1]} C ${c[1][0]} ${c[1][1]}, ${c[2][0]} ${c[2][1]}, ${c[3][0]} ${c[3][1]}`;
+function cubicPt(c, u) {
+  const m = 1 - u;
+  const x = m*m*m*c[0][0] + 3*m*m*u*c[1][0] + 3*m*u*u*c[2][0] + u*u*u*c[3][0];
+  const y = m*m*m*c[0][1] + 3*m*m*u*c[1][1] + 3*m*u*u*c[2][1] + u*u*u*c[3][1];
+  return [x, y];
 }
-const chip = (c, label) => `<span class="chip ${c}"> ${label} </span>${" ".repeat(8 - label.length - 2)}`;
-const bar = (done, total) => { const n = Math.floor(done * 10 / total); return `<span class="te">${"▰".repeat(n)}</span><span class="faint">${"▱".repeat(10 - n)}</span>`; };
-function panelBody(t) {
-  const fresh = t >= 12.1, edited = t >= 16.6, all = t >= 17.6 && t < 19.4;
-  const total = edited ? 8 : 7;
-  const foot = `<div class="foot"><div class="l"><span class="dim">~/acme/api · ${fresh ? "14:33" : "14:32"}</span></div>` +
-    `<div class="l"><span class="faint">1-9 open/tick · d done · e edit · r refresh · q close</span></div></div>`;
-  if (t >= 13.6 && t < 16.6) return editor(t);
-  const g121 = Math.max(pulse(t, 10.3, 0.9), pulse(t, 12.1, 0.8));
+
+const T = {
+  askStart: 2.2, askEnd: 3.55,
+  useCmd: 3.80, machinesCmd: 4.25, machinesOut: 4.55,
+  startWeb: 5.10, webTrail: 5.42, webOpen: 6.08,
+  startIos: 6.90, iosTrail: 7.22, iosOpen: 7.85,
+  apiTest: 8.85, apiPR: 9.75, apiRecorded: 10.25, wait1: 10.80,
+  webSignal: 12.40, webDelivered: 13.20, wait2: 13.75,
+  iosBlocked: 14.70, iosAsked: 15.45,
+  replyStart: 16.15, replyEnd: 16.65, replyCmd: 16.90, iosResumed: 17.55, wait3: 17.45,
+  iosSignal: 18.50, iosDelivered: 19.25,
+  panelKey: 19.95, panelOpen: 20.12, tick6: 21.55, tick7: 22.25,
+  outro: 23.85
+};
+
+const ASK = "Ship checkout v2: API here, web and iOS on idle machines";
+const ANSWER = "iOS 18";
+
+const bash = (cmd) => `<span class="g">⏺</span> <span class="b">Bash</span>(${cmd})`;
+const tool = (name, arg) => `<span class="g">⏺</span> <span class="b">${name}</span>(${arg})`;
+const out = (s) => `  <span class="dim">⎿  ${s}</span>`;
+const usr = (s) => `<span class="u">&gt; ${s}</span>`;
+
+const coordLines = [
+  [1.90, `<span class="faint">╭─ Claude Code · ~/acme/api · 3 machines in config.toml</span>`],
+  [3.60, usr(ASK)],
+  [3.60, ``],
+  [T.useCmd, bash("cairn use checkout-v2")],
+  [4.02, out("checkout-v2  1/3 done  ▶ release api 1.4")],
+  [T.machinesCmd, bash("cairn machines")],
+  [T.machinesOut, `  <span class="tbl-h">NAME     SOURCE  STATE    REX  CPU  LOAD1  MEMORY      BUSY</span>`],
+  [T.machinesOut + 0.08, `  <span class="tbl-r">devbox   static  running  ok   10   1.50   18.2/32.0G  0</span>`],
+  [T.machinesOut + 0.16, `  <span class="tbl-r">cloud-a  cloud   running  ok   8    0.40   12.0/31.2G  0</span>`],
+  [T.machinesOut + 0.24, `  <span class="dim">cloud-b  cloud   stopped  -    -    -      -           -</span>`],
+  [T.startWeb, bash("cairn worker start checkout-web --brief ./web --kind codex …")],
+  [6.18, out(`{"machine":"cloud-a","trail":"checkout-v2","status":"working"}`)],
+  [T.startIos, bash("cairn worker start checkout-ios --brief ./ios --repo ../ios …")],
+  [7.95, out(`{"machine":"devbox","trail":"checkout-v2","status":"working"}`)],
+  [T.apiTest, bash("go test ./checkout/...")],
+  [9.30, out("ok    acme/api/checkout    0.41s")],
+  [T.apiPR, bash("gh pr create --fill")],
+  [T.apiRecorded, out(`<span class="ln">https://github.com/acme/api/pull/121</span>`)],
+  [T.wait1, bash("cairn wait")],
+  [T.webDelivered, out(`{"host":"cloud-a","status":"done","message":"…/acme/web/pull/45"}`)],
+  [T.wait2, bash("cairn wait")],
+  [T.iosAsked, out(`{"host":"devbox","status":"blocked","message":"Target iOS 17 or 18?"}`)],
+  [15.72, `<span class="o">⏺</span> devbox/checkout-ios asks: Target iOS 17 or 18?`, 0.45],
+  [16.70, usr(ANSWER)],
+  [T.replyCmd, bash(`cairn worker reply checkout-ios "iOS 18"`)],
+  [17.22, out(`{"status":"working"}`)],
+  [T.wait3, bash("cairn wait")],
+  [T.iosDelivered, out(`{"host":"devbox","status":"done","message":"…/acme/ios/pull/77"}`)],
+  [19.50, `<span class="g">⏺</span> api#121, web#45, and ios#77 are open and green.`, 0.45],
+];
+
+const webLines = [
+  [6.30, `<span class="te">›</span> Read ~/code/delegate/checkout-web/brief.md`],
+  [6.85, tool("Read", "brief.md") + ` <span class="dim">16 lines</span>`],
+  [7.55, tool("Edit", "src/checkout/CheckoutForm.tsx") + ` <span class="g">+48 -12</span>`],
+  [8.60, bash("pnpm test -- checkout")],
+  [9.80, out("✓ CheckoutForm (18 tests)   ✓ RetryBanner (6 tests)")],
+  [11.45, bash("gh pr create --fill")],
+  [11.95, out(`<span class="ln">https://github.com/acme/web/pull/45</span>`)],
+  [T.webSignal, bash(`cairn worker signal done "https://github.com/acme/web/pull/45"`)],
+  [12.75, `<span class="g">✓</span> <span class="dim">Signalled done · REPORT.md written</span>`],
+];
+
+const iosLines = [
+  [8.05, `<span class="o">›</span> Read ~/code/delegate/checkout-ios/brief.md`],
+  [8.60, tool("Read", "brief.md") + ` <span class="dim">18 lines</span>`],
+  [9.35, bash("swift build")],
+  [10.25, out("Build complete! (3.8s)")],
+  [11.10, tool("Update", "Sources/Checkout/CheckoutAPI.swift") + ` <span class="g">+34 -9</span>`],
+  [12.30, bash("swift test")],
+  [13.45, out("Executed 42 tests, with 0 failures")],
+  [14.20, `<span class="a">⏺</span> Brief doesn't say whether to target iOS 17 or 18.`, 0.42],
+  [T.iosBlocked, bash(`cairn worker signal blocked "Target iOS 17 or 18?"`)],
+  [T.iosResumed, usr(ANSWER)],
+  [17.85, tool("Update", "Package.swift") + ` <span class="dim">platforms: [.iOS(.v18)]</span>`],
+  [18.12, bash("gh pr create --fill")],
+  [18.30, out(`<span class="ln">https://github.com/acme/ios/pull/77</span>`)],
+  [T.iosSignal, bash(`cairn worker signal done "https://github.com/acme/ios/pull/77"`)],
+  [18.85, `<span class="g">✓</span> <span class="dim">Signalled done · REPORT.md written</span>`],
+];
+
+// Flights: [start, dur, curve, dir(+1 left->right, -1 right->left), kind, label, icon]
+const IC_DOC = `<svg viewBox="0 0 16 16"><path d="M4 2h5l3 3v9H4z"/><path d="M9 2v3h3"/></svg>`;
+const IC_PR  = `<svg viewBox="0 0 16 16"><circle cx="4.5" cy="4" r="1.8"/><circle cx="4.5" cy="12" r="1.8"/><circle cx="11.5" cy="12" r="1.8"/><path d="M4.5 5.8v4.4M11.5 10.2V7a2.5 2.5 0 0 0-2.5-2.5H7.5"/></svg>`;
+const IC_ASK = `<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M6.4 6.2a1.7 1.7 0 1 1 2.7 1.4c-.7.5-1.1.9-1.1 1.7"/><circle cx="8" cy="11.8" r=".6" fill="currentColor"/></svg>`;
+const IC_REP = `<svg viewBox="0 0 16 16"><path d="M2.5 8h11M9.5 4l4 4-4 4"/></svg>`;
+
+const flights = [
+  [5.52, 0.56, WEB_CURVE,  1, "brief", "brief.md", IC_DOC],
+  [7.30, 0.56, IOS_CURVE,  1, "brief", "brief.md", IC_DOC],
+  [12.50, 0.65, WEB_CURVE, -1, "pr",    "web#45",   IC_PR],
+  [14.80, 0.62, IOS_CURVE, -1, "ask",   "iOS 17 or 18?", IC_ASK],
+  [17.00, 0.52, IOS_CURVE,  1, "reply", "iOS 18",   IC_REP],
+  [18.60, 0.62, IOS_CURVE, -1, "pr",    "ios#77",   IC_PR],
+];
+
+const captions = [
+  [1.85, 4.95, "Survey the fleet"],
+  [5.00, 8.70, "Auto-place workers on idle machines"],
+  [8.75, 12.25, "Keep shipping locally while they run"],
+  [12.30, 19.75, "PRs land. Questions route right back."],
+  [19.85, 23.80, "Track every PR and worker in one panel"],
+];
+
+function typed(html, frac) {
+  const plain = html.replace(/<[^>]+>/g, "").replace(/&gt;/g, ">");
+  let left = Math.round(plain.length * clamp(frac)), res = "", i = 0;
+  while (i < html.length) {
+    if (html[i] === "<") { const j = html.indexOf(">", i); res += html.slice(i, j + 1); i = j + 1; continue; }
+    if (left <= 0) { i++; continue; }
+    if (html.startsWith("&gt;", i)) { res += "&gt;"; i += 4; } else res += html[i++];
+    left--;
+  }
+  return res;
+}
+
+function renderLines(lines, t, maxLines) {
+  const vis = lines.filter(([at]) => t >= at);
+  const sliced = vis.slice(-maxLines);
+  return sliced.map(([at, h, dur]) => {
+    const content = dur ? typed(h, (t - at) / dur) : h;
+    const flash = (h.includes("cairn ") && t >= at && t < at + 0.45)
+      ? `background:rgba(232,135,58,${(0.22 * Math.sin(Math.PI * (t - at) / 0.45)).toFixed(3)})` : "";
+    return `<div class="l" style="${flash}">${content}</div>`;
+  }).join("");
+}
+
+function eqSVG(color) {
+  const bars = [6, 9, 4.5].map((h, i) => {
+    const y = 10 - h;
+    return `<rect x="${1 + i * 4}" y="${y.toFixed(1)}" width="2.4" height="${h.toFixed(1)}" rx="1" fill="${color}"/>`;
+  }).join("");
+  return `<svg width="12" height="11" viewBox="0 0 12 11">${bars}</svg>`;
+}
+
+function checkSVG(progress) {
+  const p = clamp(progress);
+  return `<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2.2 6.4 L4.8 9 L9.8 3.2" pathLength="100" stroke="#5bc268" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="100" stroke-dashoffset="${(100 * (1 - ease(p))).toFixed(1)}"/></svg>`;
+}
+
+function totalSteps(t) {
+  let n = 3;
+  if (t >= 6.18) n++;
+  if (t >= 7.95) n++;
+  if (t >= T.apiRecorded) n++;
+  if (t >= T.webDelivered) n++;
+  if (t >= T.iosDelivered) n++;
+  return n;
+}
+function doneSteps(t) {
+  let d = 1;
+  if (t >= T.tick6) d++;
+  if (t >= T.tick7) d++;
+  return d;
+}
+
+function renderPanel(t) {
+  const n = totalSteps(t), d = doneSteps(t);
+  const segs = Math.round((d / n) * 10);
+  const bar = `<span class="te">${"▰".repeat(segs)}</span><span class="faint">${"▱".repeat(10 - segs)}</span>`;
+  const chip = `<span class="p-chip">open</span>`;
+  const t6 = t >= T.tick6, t7 = t >= T.tick7;
+  const f6 = pulse(t, T.tick6, 0.55), f7 = pulse(t, T.tick7, 0.55);
+  const fWeb = pulse(t, T.panelOpen + 0.25, 0.85), fIos = pulse(t, T.panelOpen + 0.45, 0.85);
+
+  const rowBg = (a, rgb = "91,194,104") => a > 0 ? `background:rgba(${rgb},${(0.24 * a).toFixed(3)})` : "";
   const rows = [
-    [`<span class="te b">▶</span> ${fresh ? '<span class="g">●</span>' : '<span class="a">◌</span>'} <span class="ln">api#121</span>  ${chip("g", "open")} Retry failed checkouts${fresh ? '  <span class="dim">approved</span>' : ""}`, g121],
-    [`  <span class="a">◌</span> <span class="ln">web#45</span>   ${chip("g", "open")} Checkout v2 page`],
-    [`    <span class="ln">ios#77</span>   ${chip("d", "draft")} Checkout v2 on iOS`],
-    [`  ☐ release api 1.4`],
-    [`  ☐ staging: enable CHECKOUT_V2`],
-    [`  ☐ announce checkout v2`],
-    ...(edited ? [[`  ☐ ${added}`, pulse(t, 17.0, 1.0)]] : []),
+    [`<span class="dim"> 1</span> <span class="te b">▶</span> <span class="g">●</span> <span class="ln">api#121</span>  ${chip}  Retry failed checkouts`, 0],
+    [`<span class="dim"> 2</span>   <span class="g">●</span> <span class="ln">web#45</span>   ${chip}  Checkout v2 web UI`, fWeb],
+    [`<span class="dim"> 3</span>   <span class="g">●</span> <span class="ln">ios#77</span>   ${chip}  Checkout v2 on iOS`, fIos],
+    [`<span class="dim"> 4</span>   ☐ release api 1.4`, 0],
+    [`<span class="dim"> 5</span>   ☐ staging: enable CHECKOUT_V2`, 0],
+    ...(t6 ? [] : [[`<span class="dim"> 6</span>   ☐ cloud-a/checkout-web  <span class="g">done: <span class="ln">web#45</span></span>`, 0]]),
+    ...(t7 ? [] : [[`<span class="dim"> ${t6 ? 6 : 7}</span>   ☐ devbox/checkout-ios   <span class="g">done: <span class="ln">ios#77</span></span>`, 0]]),
   ];
-  const done = [`  <span class="dim">✓</span> <span class="ln">api#118</span>  ${chip("p", "merged")} <span class="dim">Add the checkout API</span>`, pulse(t, 17.7, 0.9)];
-  const listed = all ? [done, ...rows] : rows;
-  const body = [
-    [`<span class="b">checkout-v2</span>  ${bar(1, total)}  <span class="dim">1/${total}</span>`],
-    [``],
-    ...(all ? [] : [[`      <span class="dim">✓ 1 done  d show</span>`, pulse(t, 19.5, 0.9)]]),
-    ...listed.map(([h, a], i) => [`<span class="dim">${String(i + 1).padStart(2)}</span> ${h}`, a]),
-    [``],
-    [`<span class="b">Notes</span>`],
-    [`  <span class="dim">11-02</span>  #45 waiting on design review`],
-  ];
-  return body.map(([h, a]) => `<div class="l" style="background:${glow(a || 0)}">${h}</div>`).join("") + foot;
+
+  const html = [
+    `<div class="p-row"><span class="b">checkout-v2</span>   ${bar}   <span class="dim">${d}/${n}</span></div>`,
+    `<div class="p-row"></div>`,
+    `<div class="p-row" style="${rowBg(Math.max(f6, f7))}"><span class="dim">      ✓ ${d} done   d show</span></div>`,
+    `<div class="p-row"></div>`,
+    ...rows.map(([h, a]) => `<div class="p-row" style="${rowBg(a)}">${h}</div>`),
+    `<div class="p-row"></div>`,
+    `<div class="p-row"><span class="b">Notes</span></div>`,
+    `<div class="p-row"><span class="dim">  12-09</span>  checkout-ios asks: Target iOS 17 or 18?</div>`,
+    `<div class="p-row"><span class="dim">  12-09</span>  checkout-ios answered: iOS 18</div>`,
+  ].join("");
+
+  const foot = `<div class="p-foot"><div class="dim">~/acme/api · 14:33</div><div class="faint">1-9 open/tick · d done · e edit · r refresh · q close</div></div>`;
+  document.getElementById("panel-title").textContent = `›_ cairn · checkout-v2 ${d}/${n}`;
+  document.getElementById("panel-body").innerHTML = html + foot;
+
+  const lit = t7 ? 5 : t6 ? 4 : 3;
+  let msvg = "";
+  for (let i = 0; i < STONES.length; i++) {
+    const active = i < lit;
+    const bounce = (i === 3 && f6 > 0) ? -6 * f6 : (i === 4 && f7 > 0) ? -7 * f7 : 0;
+    msvg += `<g opacity="${active ? 1 : 0.22}" transform="translate(0 ${bounce.toFixed(2)})">${STONES[i]}</g>`;
+  }
+  document.getElementById("mini-cairn").innerHTML = msvg;
+  document.getElementById("monument-cnt").textContent = `${d} / ${n} done`;
 }
+
+function renderFX(t) {
+  let svg = "";
+  let html = "";
+
+  const sleepA = ease((t - T.machinesOut) / 0.4) * (1 - ease((t - T.panelOpen) / 0.25));
+  if (sleepA > 0.01) {
+    svg += `<path d="${SLEEP_PATH}" fill="none" stroke="#aba18e" stroke-width="1.5" stroke-dasharray="3 5" opacity="${(0.65 * sleepA).toFixed(3)}"/>`;
+  }
+
+  function drawTrail(curve, startT, state, dimFactor) {
+    const u = ease((t - startT) / 0.55);
+    if (u <= 0) return;
+    const d = pathStr(curve);
+    const col = state === "done" ? "#3b9d4c" : state === "blocked" ? "#d9921c" : "#c86f2c";
+    const op = (0.85 * dimFactor).toFixed(3);
+    svg += `<path d="${d}" pathLength="100" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round" opacity="${(0.14 * dimFactor).toFixed(3)}" stroke-dasharray="100" stroke-dashoffset="${(100 * (1 - u)).toFixed(1)}"/>`;
+    svg += `<path d="${d}" pathLength="100" fill="none" stroke="${col}" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="6 5" opacity="${op}" clip-path="inset(0 ${(100 * (1 - u)).toFixed(1)}% 0 0)"/>`;
+  }
+
+  const panelDim = 1 - 0.72 * ease((t - T.panelOpen) / 0.35);
+  const webState = t >= T.webDelivered ? "done" : "working";
+  const iosState = t >= T.iosDelivered ? "done" : (t >= T.iosBlocked && t < T.iosResumed) ? "blocked" : "working";
+  drawTrail(WEB_CURVE, T.webTrail, webState, panelDim);
+  drawTrail(IOS_CURVE, T.iosTrail, iosState, panelDim);
+
+  for (const [at, dur, curve, dir, kind, label, icon] of flights) {
+    const u = (t - at) / dur;
+    const col = kind === "pr" ? "#2ea043" : kind === "ask" ? "#e09c20" : "#e8873a";
+    if (u >= 0 && u < 1) {
+      const k = inout(u);
+      const posU = dir === 1 ? k : 1 - k;
+      const [px, py] = cubicPt(curve, posU);
+      const head = posU * 100;
+      const tail = clamp(dir === 1 ? posU - 0.24 : posU + 0.24) * 100;
+      const segStart = Math.min(head, tail);
+      const segLen = Math.abs(head - tail);
+      svg += `<path d="${pathStr(curve)}" pathLength="100" fill="none" stroke="${col}" stroke-width="3.4" stroke-linecap="round" stroke-dasharray="${segLen.toFixed(1)} 200" stroke-dashoffset="${(-segStart).toFixed(1)}" opacity="0.92"/>`;
+
+      const sc = 0.86 + 0.16 * Math.sin(Math.PI * u);
+      html += `<div class="pkt ${kind}" style="left:${px.toFixed(1)}px;top:${py.toFixed(1)}px;transform:translate(-50%,-50%) scale(${sc.toFixed(3)})">${icon}<span>${label}</span></div>`;
+    }
+    const r = (t - at - dur) / 0.48;
+    if (r >= 0 && r < 1) {
+      const [ex, ey] = dir === 1 ? curve[3] : curve[0];
+      const er = ease(r);
+      const op = (1 - r).toFixed(3);
+      svg += `<circle cx="${ex}" cy="${ey}" r="${(8 + 34 * er).toFixed(1)}" fill="none" stroke="${col}" stroke-width="2" opacity="${op}"/>`;
+      svg += `<circle cx="${ex}" cy="${ey}" r="${(4 + 18 * er).toFixed(1)}" fill="none" stroke="${col}" stroke-width="1.2" opacity="${(0.65 * (1 - r)).toFixed(3)}"/>`;
+      for (let s = 0; s < 8; s++) {
+        const ang = (s * Math.PI) / 4 + 0.2;
+        const dist = 10 + 26 * er;
+        const len = 6 * (1 - er);
+        const x1 = ex + Math.cos(ang) * dist;
+        const y1 = ey + Math.sin(ang) * dist;
+        const x2 = ex + Math.cos(ang) * (dist + len);
+        const y2 = ey + Math.sin(ang) * (dist + len);
+        svg += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${col}" stroke-width="2" stroke-linecap="round" opacity="${op}"/>`;
+      }
+    }
+  }
+
+  document.getElementById("fx-svg").innerHTML = svg;
+  document.getElementById("fx-html").innerHTML = html;
+}
+
 function setT(t) {
-  let html = lines.filter(([at]) => t >= at).map(([at, h, dur]) => `<div class="l">${dur ? typed(h, (t - at) / dur) : h}</div>`).join("");
-  if (t >= 2.5 && t < 5.8) html += `<div class="l"><span class="c">✻</span> <span class="dim">Working… (${Math.floor(t - 2.5)}s)</span></div>`;
-  document.getElementById("term").innerHTML = html;
-  const typing = t >= 0.3 && t < 2.5;
-  const shown = typing ? ask.slice(0, Math.round(ask.length * clamp((t - 0.3) / 1.9))) : "";
-  const on = typing || Math.floor(t * 2) % 2 === 0;
-  document.getElementById("input").innerHTML = `<span class="dim">&gt;</span> ${shown}<span class="cursor" style="opacity:${on ? 1 : 0}"></span>`;
-  const recorded = t >= 5.0, st = document.getElementById("status");
-  st.innerHTML = `<span class="c">◆</span> <span class="dim">Opus</span>  <span class="faint">│</span>  <span class="b">checkout-v2</span> <span class="dim">${t >= 16.6 ? "1/8" : recorded ? "1/7" : "1/6"}</span> <span class="te">▶</span> <span class="dim">${recorded ? "api#121" : "web#45"}</span>`;
-  st.style.background = glow(pulse(t, 5.0, 0.9));
-  const key = document.getElementById("key"), k = keys.filter(([at]) => t >= at).pop();
-  if (k) {
-    const [at, label, hold = 0.3] = k, age = t - at;
-    key.innerHTML = label.split(" ").map((s) => `<span>${s}</span>`).join("");
-    key.style.opacity = age < hold + 0.25 ? clamp(Math.min(age / 0.06, (hold + 0.25 - age) / 0.25)) : 0;
-    key.style.transform = `scale(${age < 0.1 ? 0.92 + 0.8 * age : 1})`;
-  } else key.style.opacity = 0;
-  const layer = document.getElementById("layer");
-  const o = ease((t - 10.0) / 0.35) * (1 - ease((t - 20.75) / 0.3));
-  layer.style.opacity = o;
-  layer.style.transform = `translateX(${(1 - o) * 16}px) scale(${0.97 + 0.03 * o})`;
-  document.getElementById("panel").innerHTML = panelBody(t);
-  document.getElementById("label").textContent = `›_ cairn · checkout-v2 1/${t >= 16.6 ? 8 : 7}`;
+  const intro = document.getElementById("intro");
+  const introIn = ease(t / 0.35);
+  const introOut = 1 - ease((t - 1.32) / 0.48);
+  const introOp = introIn * introOut;
+  intro.style.opacity = introOp.toFixed(3);
+  intro.style.transform = `translateY(${((1 - introIn) * 14 - (1 - introOut) * 18).toFixed(2)}px) scale(${(0.96 + 0.04 * introIn + 0.03 * (1 - introOut)).toFixed(4)})`;
+  if (introOp > 0.01) document.getElementById("intro-logo").innerHTML = stackedLogoSVG(t, 0.12);
+
+  const stage = document.getElementById("stage");
+  const stageIn = ease((t - 1.55) / 0.50);
+  const stageOut = 1 - ease((t - T.outro) / 0.50);
+  const stageOp = stageIn * stageOut;
+  stage.style.opacity = stageOp.toFixed(3);
+  stage.style.transform = `translateY(${((1 - stageIn) * 20 + (1 - stageOut) * -14).toFixed(2)}px) scale(${(0.97 + 0.03 * stageIn - 0.03 * (1 - stageOut)).toFixed(4)})`;
+
+  const outro = document.getElementById("outro");
+  const outroIn = ease((t - 24.10) / 0.55);
+  outro.style.opacity = outroIn.toFixed(3);
+  outro.style.transform = `translateY(${((1 - outroIn) * 18).toFixed(2)}px)`;
+  if (outroIn > 0.01) {
+    document.getElementById("outro-logo").innerHTML = stackedLogoSVG(t, 24.18);
+    const shU = clamp((t - 24.85) / 0.85);
+    document.getElementById("sheen").style.left = `${(-100 + shU * 620).toFixed(1)}px`;
+  }
+
+  const wpOp = ease((t - T.machinesOut) / 0.38);
+  const webCardU = clamp((t - T.webOpen) / 0.42);
+  const iosCardU = clamp((t - T.iosOpen) / 0.42);
+  document.getElementById("wp-web").style.opacity = (wpOp * (1 - ease(webCardU))).toFixed(3);
+  document.getElementById("wp-ios").style.opacity = (wpOp * (1 - ease(iosCardU))).toFixed(3);
+  document.getElementById("sleep-wp").style.opacity = (wpOp * (1 - ease((t - T.panelOpen) / 0.25))).toFixed(3);
+
+  document.getElementById("scan-ios").style.opacity = Math.max(pulse(t, 5.18, 0.22) * 0.5, pulse(t, 7.02, 0.42)).toFixed(3);
+  document.getElementById("scan-web").style.opacity = pulse(t, 5.28, 0.42).toFixed(3);
+
+  let coordHtml = renderLines(coordLines, t, 25);
+  const waitSpan = [[T.wait1, T.webDelivered, "cloud-a, devbox"], [T.wait2, T.iosAsked, "devbox/checkout-ios"], [T.wait3, T.iosDelivered, "devbox/checkout-ios"]]
+    .find(([a, b]) => t >= a + 0.18 && t < b);
+  if (waitSpan) {
+    const sp = "✻✳✢·"[Math.floor(t * 4) % 4];
+    coordHtml += `<div class="l"><span class="o">${sp}</span> <span class="dim">Waiting on ${waitSpan[2]}… (${Math.floor(t - waitSpan[0])}s)</span></div>`;
+  }
+  document.getElementById("coord-term").innerHTML = coordHtml;
+
+  let typedIn = "";
+  if (t >= T.askStart && t < 3.60) typedIn = ASK.slice(0, Math.round(ASK.length * clamp((t - T.askStart) / (T.askEnd - T.askStart))));
+  else if (t >= T.replyStart && t < 16.70) typedIn = ANSWER.slice(0, Math.round(ANSWER.length * clamp((t - T.replyStart) / (T.replyEnd - T.replyStart))));
+  const cursorOn = typedIn.length > 0 || t < T.panelOpen;
+  document.getElementById("coord-input").innerHTML = `<span class="dim">&gt;</span> ${typedIn}<span class="cursor" style="opacity:${cursorOn ? 1 : 0}"></span>`;
+
+  const st = document.getElementById("coord-status");
+  const n = totalSteps(t), d = doneSteps(t);
+  const nextLbl = t >= T.apiRecorded ? "api#121" : "release api 1.4";
+  st.innerHTML = `<span class="o">◆</span> <span class="dim">Opus</span>` + (t >= 4.02
+    ? `  <span class="faint">│</span>  <span class="b">checkout-v2</span> <span class="dim">${d}/${n}</span> <span class="te">▶</span> <span class="dim">${nextLbl}</span>` : "");
+  const stGlow = Math.max(pulse(t, T.apiRecorded, 0.7), pulse(t, T.webDelivered, 0.7), pulse(t, T.iosDelivered, 0.7));
+  st.style.background = stGlow > 0 ? `rgba(91,194,104,${(0.24 * stGlow).toFixed(3)})` : "transparent";
+
+  const coordBusy = (t >= 3.60 && t < T.iosAsked) || (t >= 16.70 && t < 19.90);
+  const cp = document.getElementById("coord-pill");
+  cp.className = "status-pill" + (coordBusy ? " working" : "");
+  cp.innerHTML = coordBusy ? `${eqSVG("#e8873a")}<span>coordinating</span>` : `<span>ready</span>`;
+
+  const panelU = ease((t - T.panelOpen) / 0.38);
+  const webCard = document.getElementById("web-card");
+  const webS = spring(webCardU);
+  const webRecede = 1 - 0.74 * panelU;
+  webCard.style.opacity = (clamp(webCardU * 2.2) * webRecede).toFixed(3);
+  webCard.style.transform = `translateY(${((1 - webS) * 16).toFixed(2)}px) scale(${((0.92 + 0.08 * webS) * (1 - 0.03 * panelU)).toFixed(4)})`;
+
+  let webHtml = renderLines(webLines, t, 11);
+  if (t >= 6.45 && t < T.webSignal) webHtml += `<div class="l"><span class="te">${"✻✳✢·"[Math.floor(t * 4) % 4]}</span> <span class="dim">Working in web.checkout-web…</span></div>`;
+  document.getElementById("web-term").innerHTML = webHtml;
+
+  const wp = document.getElementById("web-pill");
+  if (t >= T.webSignal) {
+    wp.className = "status-pill done";
+    wp.innerHTML = `${checkSVG((t - T.webSignal) / 0.30)}<span>done</span>`;
+  } else {
+    wp.className = "status-pill working";
+    wp.innerHTML = `${eqSVG("#4fb4ba")}<span>working</span>`;
+  }
+  const webAcc = document.getElementById("web-accent");
+  webAcc.style.background = t >= T.webSignal ? "var(--green)" : "var(--teal)";
+  webAcc.style.opacity = (t >= T.webOpen ? (t >= T.webSignal ? 0.9 : 0.75) : 0).toFixed(2);
+
+  const iosCard = document.getElementById("ios-card");
+  const iosS = spring(iosCardU);
+  const iosRecede = 1 - 0.74 * panelU;
+  iosCard.style.opacity = (clamp(iosCardU * 2.2) * iosRecede).toFixed(3);
+  iosCard.style.transform = `translateY(${((1 - iosS) * 16).toFixed(2)}px) scale(${((0.92 + 0.08 * iosS) * (1 - 0.03 * panelU)).toFixed(4)})`;
+
+  const iosBlockedNow = t >= T.iosBlocked && t < T.iosResumed;
+  iosCard.style.boxShadow = iosBlockedNow
+    ? `0 24px 54px rgba(52,40,24,.24), 0 0 0 2px rgba(240,180,58,.7)`
+    : `var(--shadow)`;
+
+  let iosHtml = renderLines(iosLines, t, 11);
+  if ((t >= 8.20 && t < 14.20) || (t >= T.iosResumed && t < T.iosSignal)) {
+    iosHtml += `<div class="l"><span class="o">${"✻✳✢·"[Math.floor(t * 4) % 4]}</span> <span class="dim">Working in ios.checkout-ios…</span></div>`;
+  } else if (iosBlockedNow) {
+    iosHtml += `<div class="l"><span class="a">⏸</span> <span class="a">Blocked · waiting for coordinator reply</span></div>`;
+  }
+  document.getElementById("ios-term").innerHTML = iosHtml;
+
+  const ip = document.getElementById("ios-pill");
+  if (t >= T.iosSignal) {
+    ip.className = "status-pill done";
+    ip.innerHTML = `${checkSVG((t - T.iosSignal) / 0.30)}<span>done</span>`;
+  } else if (iosBlockedNow) {
+    ip.className = "status-pill blocked";
+    ip.innerHTML = `<span>?</span><span>blocked</span>`;
+  } else {
+    ip.className = "status-pill working";
+    ip.innerHTML = `${eqSVG("#e8873a")}<span>working</span>`;
+  }
+  const iosAcc = document.getElementById("ios-accent");
+  iosAcc.style.background = t >= T.iosSignal ? "var(--green)" : iosBlockedNow ? "var(--amber)" : "var(--orange)";
+  iosAcc.style.opacity = (t >= T.iosOpen ? 0.9 : 0).toFixed(2);
+
+  const pDim = 1 - 0.72 * panelU;
+  document.getElementById("port-m1").style.opacity = (ease((t - T.webTrail) / 0.2) * pDim).toFixed(3);
+  document.getElementById("port-w").style.opacity  = (ease((t - T.webOpen) / 0.2) * pDim).toFixed(3);
+  document.getElementById("port-m2").style.opacity = (ease((t - T.iosTrail) / 0.2) * pDim).toFixed(3);
+  document.getElementById("port-i").style.opacity  = (ease((t - T.iosOpen) / 0.2) * pDim).toFixed(3);
+
+  renderFX(t);
+
+  const pCard = document.getElementById("panel-card");
+  const pSpring = spring(clamp((t - T.panelOpen) / 0.45));
+  pCard.style.opacity = clamp((t - T.panelOpen) / 0.22).toFixed(3);
+  pCard.style.transform = `translateX(${((1 - pSpring) * 28).toFixed(2)}px) scale(${(0.95 + 0.05 * pSpring).toFixed(4)})`;
+
+  const mon = document.getElementById("monument");
+  const monU = ease((t - (T.panelOpen + 0.15)) / 0.35);
+  mon.style.opacity = monU.toFixed(3);
+  mon.style.transform = `translateY(${((1 - monU) * 12).toFixed(2)}px)`;
+  if (t >= T.panelOpen - 0.1) renderPanel(t);
+
+  const keyEvents = [[T.panelKey, "⌃ ⌘ P", 0.65], [T.tick6 - 0.06, "6", 0.35], [T.tick7 - 0.06, "6", 0.35]];
+  const ke = keyEvents.filter(([at]) => t >= at).pop();
+  const kw = document.getElementById("key-wrap");
+  if (ke) {
+    const [at, lbl, hold] = ke, age = t - at;
+    const op = age < hold + 0.22 ? clamp(Math.min(age / 0.07, (hold + 0.22 - age) / 0.22)) : 0;
+    kw.style.opacity = op.toFixed(3);
+    kw.className = "key-wrap" + (age >= 0.05 && age < 0.22 ? " down" : "");
+    kw.innerHTML = lbl.split(" ").map((s) => `<span>${s}</span>`).join("");
+  } else {
+    kw.style.opacity = "0";
+  }
+
+  const cap = document.getElementById("cap");
+  const ci = captions.findIndex(([a, b]) => t >= a && t < b);
+  if (ci >= 0) {
+    const [a, b, text] = captions[ci];
+    const co = Math.min(ease((t - a) / 0.28), ease((b - t) / 0.28));
+    const pips = captions.map((_, idx) => {
+      const cls = idx < ci ? "pip done" : idx === ci ? "pip on" : "pip";
+      const w = idx === ci ? 18 : 7;
+      return `<span class="${cls}" style="width:${w}px"></span>`;
+    }).join("");
+    cap.innerHTML = `<div class="cap-pill" style="opacity:${co.toFixed(3)};transform:translateY(${((1 - co) * -6).toFixed(2)}px)"><span class="pips">${pips}</span><span>${text}</span></div>`;
+  } else {
+    cap.innerHTML = "";
+  }
 }
+
 const m = location.hash.match(/t=([\d.]+)/);
-setT(m ? +m[1] : 12.5);
+setT(m ? +m[1] : 13.0);
 </script>
-</body></html>
+</body>
+</html>
