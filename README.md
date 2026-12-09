@@ -5,18 +5,23 @@
 <h1 align="center">cairn</h1>
 
 <p align="center">
-  <b>Stack your PRs. Follow the trail.</b><br>
-  A checklist of the PRs and steps each agent session works through, kept up to date as the agent works.
+  <b>Lay the trail. Send agents down it.</b><br>
+  Run agent work that spans PRs, repos and machines from one ordered checklist per session.
 </p>
 
-Hikers stack stones into cairns so the next person can find the way. Your work leaves a
-trail too: an API change in one repo, its client in another, then a release and a
-feature flag that aren't PRs at all. cairn keeps that chain as a **trail**, an ordered
-checklist, and fills it in as your agent opens and pushes PRs.
+Hikers stack stones into cairns so the next person can find the way. Agent work leaves a
+trail too: an API change in one repo, its client in another, a release and a feature flag
+that aren't PRs at all, and agents on other machines doing parts of it. cairn keeps that
+chain as a **trail**, an ordered checklist for each agent session.
 
-Each agent session (a Claude Code or Codex session, or you in a plain terminal pane) works
-on its own trail. Sessions share one only when asked to (`cairn use <name>`), so a
-teammate, or tomorrow's session, can pick up exactly where you left off.
+- **Record.** When an agent opens or pushes a PR, cairn's hook adds it to the session's
+  trail, which shows the PR's review and CI state.
+- **Dispatch.** An agent hands a task to another agent on one of your machines. That
+  worker is a step on the trail, and `cairn wait` reports when it finishes or asks a
+  question.
+- **Follow.** `cairn panel` keeps the trail beside your terminal. Another session joins a
+  trail with `cairn use <name>`, so a teammate or tomorrow's session picks up where you
+  left off.
 
 <p align="center">
   <img src="docs/demo.webp" width="900" alt="Claude Code in Rex opens a PR, cairn puts it on the trail, and the panel in a sidebar is refreshed, edited, expanded to show finished steps and hidden">
@@ -60,11 +65,8 @@ A trail is a plain Markdown file in `~/.cairn/trails/`, nothing more:
 A PR step counts as done once GitHub says merged or closed; any other step is ticked by
 hand. Edit the file however you like; cairn only rewrites the lines it changes.
 
-A step `worker <host>/<name>` follows an agent working in the Rex session `<name>` on
-`<host>`, one of your [machines](#machines) or a Rex host: the trail shows whether it is working, done, or blocked on a question, as the
-session's [program status](docs/reference.md#workers) says. An agent that hands out such
-work runs [`cairn wait`](docs/reference.md#waiting-for-workers) to hear when one of them
-finishes or needs an answer.
+A step `worker <host>/<name>` is an agent working on another machine, as
+[Workers](#workers) describes.
 
 ## Use
 
@@ -82,12 +84,7 @@ cairn add <step>...    append steps: owner/repo#n, a PR URL, free text, or
 cairn link <step> <pr> turn a free-text step into that PR once it's open
 cairn done <step>      tick a free-text or worker step
 cairn untick <step>    untick one
-cairn wait             block until a worker on the trail has news, printed as JSON
 cairn note <text>      append a note
-cairn machines         your other machines: up or not, load, busy agents
-cairn worker start     hand a task to an agent on one of them
-cairn worker clean     end it and remove its worktree
-cairn prune            what finished tasks left there; --apply removes it
 cairn panel            show or hide the trail beside this pane
 ```
 
@@ -98,10 +95,36 @@ and uses letters, digits, `.`, `_` and `-`.
 
 `cairn --help` lists every command.
 
-## Machines
+## Workers
 
-Agents that work on other machines need to know which one is free. List yours in
-`~/.cairn/config.toml`, and `cairn machines` shows which are up and how busy:
+An agent can hand a task to another agent on one of your machines. The agent that hands it
+out is the coordinator, and the agent that takes it is a worker. The worker is a step on
+the coordinator's trail, so the trail shows whether it is working, done, or blocked on a
+question.
+
+The coordinator writes a brief, a folder holding `brief.md`, and starts the worker:
+
+```sh
+cairn worker start fix-login --brief ./brief --model opus --effort high --repo . --branch fix-login
+cairn wait                                 # until a worker finishes or asks a question
+cairn worker reply fix-login "use the v2 endpoint"
+cairn worker collect fix-login ./out       # its report, and its branch fetched home
+cairn worker clean fix-login               # end it and remove its worktree
+```
+
+`cairn wait` prints each outcome as one line of JSON. It adds a PR the worker delivers to
+the trail, and a question it asks as a note
+([waiting for workers](docs/reference.md#waiting-for-workers)). Everything else a
+coordinator does is in [dispatching workers](docs/reference.md#dispatching-workers).
+
+A step `worker <host>/<name>` also follows an agent you started yourself in the Rex
+session `<name>` on `<host>`, one of your machines or a Rex host, as the session's
+[program status](docs/reference.md#workers) says.
+
+### Machines
+
+List your machines in `~/.cairn/config.toml`, and `cairn machines` shows which are up,
+their load and how many agents are busy:
 
 ```toml
 [[machines]]
@@ -113,17 +136,6 @@ Each needs cairn and Rex. A command can list the machines instead, as for a clou
 
 `cairn machines setup mac-mini --from devbox` copies logins and clones to a new machine and
 checks that it can take a worker ([setting up a machine](docs/reference.md#setting-up-a-machine)).
-
-An agent hands a task to one with a folder holding `brief.md`:
-
-```sh
-cairn worker start fix-login --brief ./brief --model opus --effort high --repo . --branch fix-login
-```
-
-The worker joins the trail, `cairn wait` says when it is done or has a question, and
-`cairn worker reply` answers it. `cairn worker collect fix-login ./out` brings its report
-and branch home, and `cairn worker clean fix-login` retires it
-([dispatching workers](docs/reference.md#dispatching-workers)).
 
 `cairn prune` lists what finished tasks left on the machines, such as the worktrees of
 merged PRs, and `cairn prune --apply` removes it ([pruning](docs/reference.md#pruning)).
