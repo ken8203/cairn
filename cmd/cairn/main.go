@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -81,9 +82,23 @@ touches, and a worker started on another machine is a step on the trail that sta
   cairn doctor [--json]      check the install without changing it; exit 1 on a failure
   cairn skills list          the guides for agents built into cairn
   cairn skills get <topic> [--full]   print a guide: cairn (using it), dispatch, setup
+  cairn version              the installed version
   cairn hook                 handle a Claude Code or Codex hook payload on stdin
   cairn record [--own] [-C dir] [-R repo] [pr]   remember a PR for this session
 `
+
+// version is set at release build time.
+var version string
+
+func versionString() string {
+	if version != "" {
+		return version
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" {
+		return strings.TrimPrefix(bi.Main.Version, "v")
+	}
+	return "(devel)"
+}
 
 func main() {
 	home, _ := os.UserHomeDir()
@@ -382,6 +397,8 @@ func run(app ui.App, args []string) error {
 		return report(setup.Run(os.Stdout, slices.Contains(args[1:], "--dry-run"), where(app)), false)
 	case "skills":
 		return skillsCmd(args[1:])
+	case "version", "--version":
+		fmt.Println(versionString())
 	case "-h", "--help":
 		fmt.Print(help)
 	default:
