@@ -51,6 +51,11 @@ assets do not imply that the floating panel is open.
 `cairn skills get` prints guides built into the binary, so an agent reads the one that
 matches the cairn it runs. The plugin's `cairn` skill only points the agent there.
 
+`cairn version` prints the version: the release's for a release build, the module's for
+`go install`, else `(devel)`. Releases come from release-please: merging its release PR
+tags `v<version>`, and GoReleaser attaches `cairn_<os>_<arch>.tar.gz` for darwin and linux
+on amd64 and arm64, with `checksums.txt`. `install.sh` installs the latest of them.
+
 ## Trails
 
 A trail's name starts with a letter or digit and uses letters, digits, `.`, `_` and `-`.
