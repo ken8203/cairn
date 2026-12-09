@@ -19,4 +19,4 @@ install:
 
 # Lossless, since lossy sub-frame blending leaves ghost text.
 demo:
-	cd docs/demo && node grab.mjs "$$PWD" 20 23 && img2webp -loop 0 -d 50 -lossless -q 75 -m 4 frames/f*.png -o ../demo.webp; rm -rf frames chrome
+	cd docs/demo && node grab.mjs "$$PWD" 20 26 && img2webp -loop 0 -d 50 -lossless -q 75 -m 4 frames/f*.png -o ../demo.webp; rm -rf frames chrome

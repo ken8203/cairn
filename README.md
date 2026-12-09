@@ -24,7 +24,7 @@ chain as a **trail**, an ordered checklist for each agent session.
   left off.
 
 <p align="center">
-  <img src="docs/demo.webp" width="900" alt="Claude Code in Rex opens a PR, cairn puts it on the trail, and the panel in a sidebar is refreshed, edited, expanded to show finished steps and hidden">
+  <img src="docs/demo.webp" width="900" alt="A coordinator agent checks the machines, starts a Codex worker on cloud-a and a Claude worker on devbox, opens its own PR, answers the iOS worker's question, and the cairn panel collects all three PRs and ticks both workers">
 </p>
 
 ## Install
