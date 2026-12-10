@@ -30,19 +30,29 @@ chain as a **trail**, an ordered checklist for each agent session.
 ## Install
 
 ```sh
-go install github.com/ken8203/cairn/cmd/cairn@latest
+curl -fsSL https://raw.githubusercontent.com/ken8203/cairn/main/install.sh | sh
 cairn setup
 ```
 
-This needs Go 1.27, and puts `cairn` in `$(go env GOPATH)/bin`, which must be on `PATH`.
-From a checkout, `make install` builds `~/.local/bin/cairn` instead
-(`make install PREFIX=/usr/local` for `/usr/local/bin`). Or just ask your agent to "set
-up cairn": `cairn skills get setup` tells it how.
+`install.sh` puts the latest release for macOS or Linux in `~/.local/bin`, which must be
+on `PATH` (`CAIRN_INSTALL_DIR` picks another directory). From source, with Go 1.27:
+`go install github.com/ken8203/cairn/cmd/cairn@latest`, or `make install` in a checkout.
 
 `cairn setup` installs cairn's plugin into Claude Code and Codex, and a native Herdr.app
 panel when `herdr-app` is on `PATH`, then runs `cairn doctor` to check the install. Codex runs a plugin's hooks
 only once you trust them: open Codex, run `/hooks`, and trust cairn's two.
 `cairn setup --dry-run` shows what it would run.
+
+### Let your agent set it up
+
+Paste this into Claude Code or Codex:
+
+```text
+Set up cairn (github.com/ken8203/cairn) on this machine: run `cairn skills get setup`
+and follow that guide to the end. If cairn isn't installed yet, install it first with
+`curl -fsSL https://raw.githubusercontent.com/ken8203/cairn/main/install.sh | sh`.
+Ask me before changing my config files.
+```
 
 ## Trails
 

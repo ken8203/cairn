@@ -50,6 +50,9 @@ assets do not imply that the floating panel is open.
 
 `cairn skills get` prints guides built into the binary, so an agent reads the one that
 matches the cairn it runs. The plugin's `cairn` skill only points the agent there.
+The `setup` guide is a procedure an agent follows to the end: install the binary, run
+setup, clear doctor's failures, offer a panel key and workers, then tell the user what is
+left for them. The README's install prompt hands a new agent to it.
 
 `cairn version` prints the version: the release's for a release build, the module's for
 `go install`, else `(devel)`. Releases come from release-please: merging its release PR
