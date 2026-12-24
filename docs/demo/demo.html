@@ -533,14 +533,20 @@ function renderPanel(t) {
   const fWeb = pulse(t, T.panelOpen + 0.25, 0.85), fIos = pulse(t, T.panelOpen + 0.45, 0.85);
 
   const rowBg = (a, rgb = "91,194,104") => a > 0 ? `background:rgba(${rgb},${(0.24 * a).toFixed(3)})` : "";
+  const workerRow = (key, name, pr, ticked) => ticked
+    ? `<span class="dim"> ${key}   ✓ ${name}  done: ${pr}</span>`
+    : `<span class="dim"> ${key}</span>   ☐ ${name}  <span class="g">done: <span class="ln">${pr}</span></span>`;
   const rows = [
+    [`<span class="b">In progress</span>`, 0],
     [`<span class="dim"> 2</span> <span class="te b">▶</span> <span class="g">●</span> <span class="ln">api#121</span>  ${chip}  Retry failed checkouts`, 0],
     [`<span class="dim"> 3</span>   <span class="g">●</span> <span class="ln">web#45</span>   ${chip}  Checkout v2 web UI`, fWeb],
     [`<span class="dim"> 4</span>   <span class="g">●</span> <span class="ln">ios#77</span>   ${chip}  Checkout v2 on iOS`, fIos],
-    [`<span class="dim"> 5</span>   ☐ release api 1.4`, 0],
-    [`<span class="dim"> 6</span>   ☐ staging: enable CHECKOUT_V2`, 0],
-    ...(t6 ? [] : [[`<span class="dim"> 7</span>   ☐ cloud-a/checkout-web  <span class="g">done: <span class="ln">web#45</span></span>`, 0]]),
-    ...(t7 ? [] : [[`<span class="dim"> ${t6 ? 7 : 8}</span>   ☐ devbox/checkout-ios   <span class="g">done: <span class="ln">ios#77</span></span>`, 0]]),
+    [workerRow(5, "cloud-a/checkout-web", "web#45", t6), f6],
+    [workerRow(6, "devbox/checkout-ios", "ios#77", t7), f7],
+    [``, 0],
+    [`<span class="b">Next</span>`, 0],
+    [`<span class="dim"> 7</span>   ☐ release api 1.4`, 0],
+    [`<span class="dim"> 8</span>   ☐ staging: enable CHECKOUT_V2`, 0],
   ];
 
   const html = [
@@ -549,16 +555,16 @@ function renderPanel(t) {
     `<div class="p-row"><span class="need">Needs you (1)</span></div>`,
     `<div class="p-row"><span class="dim"> 1</span>   <span class="dim">0m</span>  <span class="need">may I merge api#121?</span></div>`,
     `<div class="p-row"></div>`,
-    `<div class="p-row" style="${rowBg(Math.max(f6, f7))}"><span class="dim">      ✓ ${d} done   d show</span></div>`,
-    `<div class="p-row"></div>`,
     ...rows.map(([h, a]) => `<div class="p-row" style="${rowBg(a)}">${h}</div>`),
     `<div class="p-row"></div>`,
+    `<div class="p-row"><span class="dim">✓ 1 done  d show</span></div>`,
+    `<div class="p-row"></div>`,
     `<div class="p-row"><span class="b">Notes</span></div>`,
-    `<div class="p-row"><span class="dim">  12-09</span>  checkout-ios asks: Target iOS 17 or 18?</div>`,
     `<div class="p-row"><span class="dim">  12-09</span>  checkout-ios answered: iOS 18</div>`,
+    `<div class="p-row"><span class="dim">         1 older  n show</span></div>`,
   ].join("");
 
-  const foot = `<div class="p-foot"><div class="dim">~/acme/api · 14:33</div><div class="faint">1-9 open/tick · d done · e edit · r refresh · q close</div></div>`;
+  const foot = `<div class="p-foot"><div class="dim">~/acme/api · 14:33</div><div class="faint">1-9 open/tick · d done · n notes · e edit · r refresh · q close</div></div>`;
   document.getElementById("panel-title").textContent = `›_ cairn · checkout-v2 ${d}/${n}`;
   document.getElementById("panel-body").innerHTML = html + foot;
 
@@ -778,7 +784,7 @@ function setT(t) {
   mon.style.transform = `translateY(${((1 - monU) * 12).toFixed(2)}px)`;
   if (t >= T.panelOpen - 0.1) renderPanel(t);
 
-  const keyEvents = [[T.panelKey, "⌃ ⌘ P", 0.65], [T.tick6 - 0.06, "7", 0.35], [T.tick7 - 0.06, "7", 0.35]];
+  const keyEvents = [[T.panelKey, "⌃ ⌘ P", 0.65], [T.tick6 - 0.06, "5", 0.35], [T.tick7 - 0.06, "6", 0.35]];
   const ke = keyEvents.filter(([at]) => t >= at).pop();
   const kw = document.getElementById("key-wrap");
   if (ke) {
