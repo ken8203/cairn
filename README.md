@@ -228,7 +228,8 @@ Inside the TUI panel (the native Herdr.app floating panel uses clickable PR link
 
 | Key | Action |
 | --- | --- |
-| <kbd>1</kbd>–<kbd>9</kbd> | open that row's PR in the browser gh uses, tick that step, or close that question |
+| <kbd>1</kbd>–<kbd>9</kbd> | open that row's PR in the browser gh uses or its worker's session in the Rex app, tick that step, or close that question |
+| <kbd>x</kbd> then <kbd>1</kbd>–<kbd>9</kbd> | tick that worker or step |
 | <kbd>d</kbd> | list finished steps, or fold them into one line again |
 | <kbd>n</kbd> | show every note, or only the latest again |
 | <kbd>e</kbd> | edit the trail in `$EDITOR` |

@@ -15,7 +15,9 @@ import (
 	"github.com/ken8203/cairn/internal/trail"
 )
 
-const keysHelp = "1-9 open/tick · d done · n notes · e edit · r refresh · q close"
+const tickHelp = "1-9 tick that step · esc cancel"
+
+const keysHelp = "1-9 open · x tick · d done · n notes · e edit · r refresh · q close"
 
 type panel struct {
 	app           App
@@ -29,6 +31,8 @@ type panel struct {
 	arranged      arrangement
 	named         string
 	reported      string
+	ticking       bool
+	notice        string
 	clearing      sync.WaitGroup
 	gen           int
 	err           error
@@ -42,6 +46,7 @@ type (
 	cachedMsg struct{ b *board }
 	tickMsg   struct{ gen int }
 	editedMsg struct{}
+	noticeMsg string
 )
 
 func (a App) Watch(pane, dir string) error {
@@ -130,6 +135,8 @@ func (m *panel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case editedMsg:
 		m.clearMarks()
 		return m, m.refresh(false)
+	case noticeMsg:
+		m.notice = trail.StripControl(string(msg))
 	case tea.KeyPressMsg:
 		return m, m.key(msg.String())
 	}
@@ -137,7 +144,11 @@ func (m *panel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *panel) key(k string) tea.Cmd {
+	ticking := m.ticking
+	m.ticking, m.notice = false, ""
 	switch k {
+	case "x":
+		m.ticking = !ticking
 	case "q", "ctrl+c":
 		return tea.Quit
 	case "r":
@@ -162,11 +173,28 @@ func (m *panel) key(k string) tea.Cmd {
 		if i > len(m.v.targets) {
 			return nil
 		}
-		switch picked := m.v.targets[i-1].(type) {
+		picked := m.v.targets[i-1]
+		if ticking {
+			if w, ok := picked.(openWorker); ok {
+				picked = w.tick
+			}
+			if _, ok := picked.(tickStep); !ok {
+				return nil
+			}
+		}
+		switch picked := picked.(type) {
 		case openPR:
 			return func() tea.Msg {
 				browser.New("", io.Discard, io.Discard).Browse(picked.url)
 				return nil
+			}
+		case openWorker:
+			m.notice = "opening " + picked.worker.String() + "…"
+			return func() tea.Msg {
+				if err := m.app.OpenWorker(picked.worker); err != nil {
+					return noticeMsg(err.Error())
+				}
+				return noticeMsg("")
 			}
 		case closeQuestion:
 			_, err := m.app.Sessions.Trails.AnsweredWhole(m.b.name, picked.text)
@@ -202,6 +230,10 @@ func (m *panel) View() tea.View {
 	if total > room {
 		footer = fmt.Sprintf("%d-%d/%d · j/k · %s", m.top+1, m.top+room, total, footer)
 	}
+	if m.ticking {
+		footer = tickHelp
+	}
+	footer = cmp.Or(m.notice, footer)
 	var b strings.Builder
 	for _, l := range m.v.lines[m.top:min(m.top+room, total)] {
 		b.WriteString(l + "\n")
