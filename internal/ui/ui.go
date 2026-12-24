@@ -61,6 +61,10 @@ type App struct {
 	Dir       func(pane string) string
 	Spawn     func(args ...string) error
 	NamePanel func(what string)
+	// ClearMarks takes a trail's closed questions off the terminals that asked them.
+	ClearMarks func(trail string) error
+	// WorkersRecord is what the panel tells its terminal, given blockedWorkers.
+	WorkersRecord func(kind, message string) string
 }
 
 func Editor(file string) *exec.Cmd {
@@ -97,7 +101,7 @@ func (a App) Show(f session.Found, width int) []string {
 	a.Cache.Refresh(false, b.urls())
 	a.read(b)
 	a.readOwners(b)
-	return render(b, width, nil).lines
+	return render(b, width, false, nil).lines
 }
 
 func (a App) Data(f session.Found) Data {
@@ -114,9 +118,12 @@ func (a App) Data(f session.Found) Data {
 				headOf[repoOf(s.Value)+":"+s.state.Head] = s.Value
 			}
 		}
-		t := &TrailData{Name: b.name, Total: len(b.steps), Steps: []StepData{}, Notes: []string{}}
+		t := &TrailData{Name: b.name, Total: len(b.steps), NeedsYou: []NeedData{}, Steps: []StepData{}, Notes: []string{}}
 		for _, n := range b.notes {
 			t.Notes = append(t.Notes, trail.StripControl(strings.TrimPrefix(n, "- ")))
+		}
+		for _, n := range b.needs(time.Now()) {
+			t.NeedsYou = append(t.NeedsYou, NeedData{Kind: n.kind, Text: n.text, Since: n.since, Host: n.worker.Host, Name: n.worker.Name})
 		}
 		for i, s := range b.steps {
 			sd := StepData{N: i + 1, Kind: s.Kind, Done: s.done()}
@@ -163,11 +170,22 @@ type Data struct {
 }
 
 type TrailData struct {
-	Name  string     `json:"name"`
-	Done  int        `json:"done"`
-	Total int        `json:"total"`
-	Steps []StepData `json:"steps"`
-	Notes []string   `json:"notes"`
+	Name     string     `json:"name"`
+	Done     int        `json:"done"`
+	Total    int        `json:"total"`
+	NeedsYou []NeedData `json:"needs_you"`
+	Steps    []StepData `json:"steps"`
+	Notes    []string   `json:"notes"`
+}
+
+// NeedData is what waits on the user: a question asked on the trail, or a worker's, which
+// has Host and Name.
+type NeedData struct {
+	Kind  string    `json:"kind"`
+	Text  string    `json:"text,omitempty"`
+	Since time.Time `json:"since,omitzero"`
+	Host  string    `json:"host,omitempty"`
+	Name  string    `json:"name,omitempty"`
 }
 
 // StepData is a step: a text step's Text, a PR step's PR, or a worker step's worker,
@@ -253,13 +271,14 @@ func shortRef(ref string) string {
 	return rest
 }
 
-func (a App) loadSteps(name string) ([]step, []string) {
-	ts, notes := a.Sessions.Trails.Load(name)
-	ss := make([]step, len(ts))
-	for i, s := range ts {
+func (a App) loadSteps(name string) []step { return withoutState(a.Sessions.Trails.Read(name).Steps) }
+
+func withoutState(steps []trail.Step) []step {
+	ss := make([]step, len(steps))
+	for i, s := range steps {
 		ss[i].Step = s
 	}
-	return ss, notes
+	return ss
 }
 
 func dim(s string) string  { return "\x1b[2m" + s + "\x1b[0m" }
@@ -267,7 +286,19 @@ func bold(s string) string { return "\x1b[1m" + s + "\x1b[0m" }
 
 type view struct {
 	lines   []string
-	targets []string
+	targets []target
+}
+
+// target is what a row's digit key acts on: an openPR, a tickStep or a closeQuestion.
+type target any
+
+type openPR struct{ url string }
+
+type closeQuestion struct{ text string }
+
+type tickStep struct {
+	id     trail.StepID
+	ticked bool
 }
 
 type board struct {
@@ -275,6 +306,7 @@ type board struct {
 	via       string
 	place     session.Place
 	steps     []step
+	questions []trail.Question
 	notes     []string
 	touched   []string
 	prs       map[string]github.PR
@@ -284,9 +316,14 @@ type board struct {
 func (a App) load(f session.Found) *board {
 	b := &board{key: f.Key, name: f.Trail, via: f.Via, place: f.Place, touched: a.Sessions.URLs(f.Key)}
 	if b.name != "" {
-		b.steps, b.notes = a.loadSteps(b.name)
+		a.loadTrail(b)
 	}
 	return b
+}
+
+func (a App) loadTrail(b *board) {
+	c := a.Sessions.Trails.Read(b.name)
+	b.steps, b.questions, b.notes = withoutState(c.Steps), c.Questions, c.Notes
 }
 
 func (a App) gather(f session.Found, force bool) *board {
@@ -409,7 +446,7 @@ func (v *view) prLine(p github.PR, url string, width int, marker string, refWidt
 	if p.Finished() {
 		mark = dim("✓")
 	}
-	v.targets = append(v.targets, url)
+	v.targets = append(v.targets, openPR{url})
 	if width > 0 {
 		rest := width - refWidth - prRowChrome - ansi.StringWidth(hint)
 		if hint != "" {
@@ -435,7 +472,7 @@ func repoOf(url string) string {
 	return repo
 }
 
-func render(b *board, width int, fold func(step) bool) *view {
+func render(b *board, width int, keys bool, fold func(step) bool) *view {
 	v := &view{}
 	var untracked []string
 
@@ -461,6 +498,10 @@ func render(b *board, width int, fold func(step) bool) *view {
 			v.lines = append(v.lines, dim(fmt.Sprintf("found by folder: %s on %s — `cairn use %s` to join", filepath.Base(b.place.Dir), b.place.Branch, b.name)))
 		}
 		v.lines = append(v.lines, "")
+		now := time.Now()
+		if needs := b.needs(now); len(needs) > 0 {
+			v.needLines(needs, now, width, keys)
+		}
 		if fold == nil {
 			fold = func(step) bool { return false }
 		}
@@ -482,7 +523,7 @@ func render(b *board, width int, fold func(step) bool) *view {
 				marker = "\x1b[1;36m▶\x1b[0m"
 			}
 			if s.Kind != trail.PRStep {
-				v.targets = append(v.targets, fmt.Sprintf("step:%d", i+1))
+				v.targets = append(v.targets, tickStep{s.ID(), !s.Ticked})
 				text := trail.StripControl(s.Value)
 				if s.Kind == trail.WorkerStep {
 					text = linkPRs(s.workerLine(!s.done()))
@@ -578,14 +619,19 @@ func noteLines(n string, width int) []string {
 	if date != "" {
 		head = "  " + dim(date[len(date)-len("01-02"):]) + "  "
 	}
-	text = linkPRs(text)
+	return hang(head, linkPRs(text), width, func(s string) string { return s })
+}
+
+// hang wraps text beside head, painting each line on its own, since a view may show only
+// some of them.
+func hang(head, text string, width int, paint func(string) string) []string {
 	indent := ansi.StringWidth(head)
 	if width > indent+minTitleWidth {
 		text = ansi.Wrap(text, width-indent, "")
 	}
 	lines := strings.Split(text, "\n")
-	for i := range lines {
-		lines[i] = strings.Repeat(" ", indent) + lines[i]
+	for i, l := range lines {
+		lines[i] = strings.Repeat(" ", indent) + paint(l)
 	}
 	lines[0] = head + lines[0][indent:]
 	return lines
@@ -626,6 +672,9 @@ func (a App) Statusline(f session.Found) string {
 	if b.name != "" {
 		finished, total, next := progress(b.steps)
 		s := fmt.Sprintf("%s %d/%d", b.name, finished, total)
+		if n := len(b.needs(time.Now())); n > 0 {
+			s += " " + urgent(fmt.Sprintf("⚠ %d", n))
+		}
 		switch {
 		case next == nil:
 		case next.Kind == trail.PRStep:
@@ -664,7 +713,7 @@ func (a App) Context(key, dir string) string {
 }
 
 func (a App) summary(name string) string {
-	steps, _ := a.loadSteps(name)
+	steps := a.loadSteps(name)
 	finished, total, next := progress(a.withStates(steps))
 	s := fmt.Sprintf("%d/%d steps done", finished, total)
 	switch {
@@ -720,7 +769,7 @@ func (a App) List(all bool) string {
 	stepsOf := map[string][]step{}
 	var urls []string
 	for _, name := range names {
-		stepsOf[name], _ = a.loadSteps(name)
+		stepsOf[name] = a.loadSteps(name)
 		for _, s := range stepsOf[name] {
 			if s.Kind == trail.PRStep {
 				urls = append(urls, s.Value)

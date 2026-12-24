@@ -80,6 +80,8 @@ func TestRexWorkers(t *testing.T) {
 			WorkerStatus{State: "blocked", Message: "new", Since: at(5)}},
 		{"a state cairn doesn't know is idle", session(running(record("napping", "z", 3))),
 			WorkerStatus{State: "idle", Message: "z", Since: at(3)}},
+		{"cairn's own records are not the worker's", session(running(`{"app":"cairn","state":"blocked","msg":"merge?","updated_at":"2026-12-01T10:09:00Z"}`, record("working", "", 1))),
+			WorkerStatus{State: "working", Since: at(1)}},
 		{"nothing reported", session(running()), WorkerStatus{State: "idle"}},
 		{"its program ended", session(`{"running":false,"records":[` + record("working", "w", 9) + `]}`),
 			WorkerStatus{State: "exited"}},
@@ -161,7 +163,7 @@ func TestRexWorkerReports(t *testing.T) {
 			t.Errorf("%s: %+v", name, got[name].Reports)
 		}
 	}
-	if w := got["w"]; w.State != "blocked" || w.Message != "run it?" {
+	if w := got["w"]; w.State != "blocked" || w.Message != "run it?" || w.Kind != "permission" {
 		t.Errorf("w: %+v", w)
 	}
 	if over := got["over"]; over.State != "exited" || over.Message != "" || !over.Since.IsZero() {
@@ -178,15 +180,17 @@ func TestRexAgents(t *testing.T) {
 	shell := func(records ...string) string {
 		return `{"running":true,"processes":[{"pid":1,"name":"bash"},{"pid":2,"name":"vim"}],"records":[` + strings.Join(records, ",") + `]}`
 	}
+	const cairns = `{"app":"cairn","id":"workers","state":"blocked","updated_at":"2026-12-01T10:00:00Z"}`
 	dir, log := fakeRex(t, `{"sessions":{
 		"a":`+session(running(is("working"), is("working")), running(is("done"), is("blocked")))+`,
 		"":`+session(running(is("done")), running(is("idle")), running(is("error")))+`,
 		"shell":`+session(running(), `{"running":false,"records":[`+is("working")+`]}`)+`,
 		"left":`+session(shell(by("7", "claude", "done"), by("8", "codex", "working")), shell(by("2", "claude", "error")))+`,
+		"asking":`+session(running(cairns), running(is("idle"), cairns))+`,
 		"there":`+session(shell(by("7", "claude", "working"), by("2", "vim", "done")))+`,
 		"empty":{}}}`)
 	total, busy, err := RexAgents("devbox")
-	if err != nil || total != 6 || busy != 2 {
+	if err != nil || total != 7 || busy != 2 {
 		t.Errorf("RexAgents = %d, %d, %v", total, busy, err)
 	}
 	wantLog(t, log(), "rex -S devbox do - --all")

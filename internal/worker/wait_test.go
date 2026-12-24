@@ -360,7 +360,7 @@ func TestWaitRereadsTrail(t *testing.T) {
 		done = wait()
 		time.Sleep(7 * time.Second)
 		for _, n := range []string{"1", "3"} {
-			if err := trails.Toggle("t", n); err != nil {
+			if _, _, err := trails.SetTicked("t", n, true); err != nil {
 				t.Fatal(err)
 			}
 		}

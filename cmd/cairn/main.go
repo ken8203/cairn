@@ -53,6 +53,10 @@ touches, and a worker started on another machine is a step on the trail that sta
   cairn wait [--for <seconds>]   block until a worker on this session's trail has news,
                              and print it as one JSON line; exit 124 after <seconds>
   cairn note <text>          append a note
+  cairn ask "<question>"     show the user a question only they can answer: first on the
+                             trail, and on this terminal's tab
+  cairn ask --done "<question>"   close it once answered, by its text or a part only it
+                             has; it moves to the notes
   cairn machines [--json]    the machines in $CAIRN_HOME/config.toml: state, Rex, load
                              and how many agents are busy
   cairn machines setup <machine> --from <machine> [<repo>...]
@@ -142,6 +146,10 @@ func newApp(home string) ui.App {
 		Dir:       host.Dir,
 		Spawn:     spawn,
 		NamePanel: host.NamePanel,
+		ClearMarks: func(name string) error {
+			return asks(home).Clear(name, func() []trail.Question { return trails.Read(name).Questions })
+		},
+		WorkersRecord: machine.WorkersRecord,
 	}
 }
 
@@ -288,6 +296,12 @@ func run(app ui.App, args []string) error {
 			return errors.New("usage: cairn note <text>")
 		}
 		return trails.Note(name, strings.Join(args[1:], " "))
+	case "ask":
+		name, err := trailOr()
+		if err != nil {
+			return err
+		}
+		return ask(app, name, args[1:])
 	case "machines":
 		return machinesCmd(configFile(sessions.Dir), args[1:])
 	case "worker":
@@ -312,7 +326,7 @@ func run(app ui.App, args []string) error {
 		}
 		cmd := ui.Editor(trails.File(name))
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-		return cmd.Run()
+		return errors.Join(cmd.Run(), app.ClearMarks(name))
 	case "watch":
 		var target string
 		for i := 1; i < len(args); i++ {
@@ -668,6 +682,37 @@ func runHook(app ui.App, in io.Reader, out io.Writer) {
 	}
 }
 
+func asks(home string) machine.Asks { return machine.Asks{Dir: filepath.Join(home, "cache", "asks")} }
+
+func ask(app ui.App, name string, args []string) error {
+	done := len(args) > 0 && args[0] == "--done"
+	if done {
+		args = args[1:]
+	}
+	usage := errors.New(`usage: cairn ask [--done] "<question>"`)
+	if len(args) != 1 || strings.HasPrefix(args[0], "--") {
+		return usage
+	}
+	question := trail.QuestionText(args[0])
+	if question == "" {
+		return usage
+	}
+	trails := app.Sessions.Trails
+	if done {
+		q, err := trails.Answered(name, question)
+		if err == nil {
+			fmt.Printf("closed: %s\n", q.Text)
+		}
+		// Even without a match: the user may have deleted the question from the file.
+		return errors.Join(err, app.ClearMarks(name))
+	}
+	asked, err := trails.Ask(name, question)
+	if err != nil || !asked {
+		return err
+	}
+	return asks(app.Sessions.Dir).Show(name, question)
+}
+
 func add(app ui.App, name string, steps []string) error {
 	trails := app.Sessions.Trails
 	if _, err := trails.Create(name); err != nil {
@@ -692,7 +737,7 @@ func rexWorkers(server string, names []string) (map[string]worker.Status, error)
 	}
 	out := map[string]worker.Status{}
 	for name, s := range got {
-		st := worker.Status{State: s.State, Message: s.Message, Since: s.Since}
+		st := worker.Status{State: s.State, Message: s.Message, Kind: s.Kind, Since: s.Since}
 		for _, r := range s.Reports {
 			st.Reports = append(st.Reports, worker.Report(r))
 		}

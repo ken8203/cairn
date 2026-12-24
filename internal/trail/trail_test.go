@@ -57,6 +57,8 @@ func TestAdd(t *testing.T) {
 			"# t\n\n- [ ] o/r#9\n- [ ] o/r#10\n"},
 		{"before notes", "# t\n\n## Notes\n\n- 11-02 hi\n", false, []string{"a", "b"},
 			"# t\n\n- [ ] a\n- [ ] b\n\n## Notes\n\n- 11-02 hi\n"},
+		{"other text before notes is kept", "# t\n\nfor the v2 launch\n\n## Notes\n", false, []string{"a"},
+			"# t\n\nfor the v2 launch\n\n- [ ] a\n\n## Notes\n"},
 		{"no steps and no notes", "# t\n", false, []string{"a"},
 			"# t\n\n- [ ] a\n"},
 		{"a PR the trail has is not added again", sample, false, []string{"o/r#1", "https://github.com/o/r/pull/1/files", "release", "o/r#9", "o/r#9"},
@@ -191,20 +193,30 @@ func TestSetTicked(t *testing.T) {
 	}
 }
 
-func TestToggle(t *testing.T) {
-	s := Store{Dir: t.TempDir()}
-	writeTrail(t, s, "t", sample)
-	for _, n := range []string{"3", "2"} {
-		if err := s.Toggle("t", n); err != nil {
+func TestSetStep(t *testing.T) {
+	const twins = "- [ ] o/r#1\n- [ ] smoke test\n- [x] release\n- [ ] smoke test\n- [ ] worker devbox/a"
+	for _, tt := range []struct {
+		id     StepID
+		ticked bool
+		want   string
+	}{
+		{StepID{"smoke test", 0}, true, "- [ ] o/r#1\n- [x] smoke test\n- [x] release\n- [ ] smoke test\n- [ ] worker devbox/a"},
+		{StepID{"smoke test", 1}, true, "- [ ] o/r#1\n- [ ] smoke test\n- [x] release\n- [x] smoke test\n- [ ] worker devbox/a"},
+		{StepID{"release", 0}, false, "- [ ] o/r#1\n- [ ] smoke test\n- [ ] release\n- [ ] smoke test\n- [ ] worker devbox/a"},
+		{StepID{"worker devbox/a", 0}, true, "- [ ] o/r#1\n- [ ] smoke test\n- [x] release\n- [ ] smoke test\n- [x] worker devbox/a"},
+		{StepID{"release", 0}, true, twins},
+		{StepID{"smoke test", 2}, true, twins},
+		{StepID{"smoke", 0}, true, twins},
+		{StepID{"https://github.com/o/r/pull/1", 0}, true, twins},
+	} {
+		s := Store{Dir: t.TempDir()}
+		writeTrail(t, s, "t", "# t\n\n"+twins+"\n\n## Notes\n")
+		if err := s.SetStep("t", tt.id, tt.ticked); err != nil {
 			t.Fatal(err)
 		}
-	}
-	want := "# t\n\n- [ ] o/r#1\n- [ ] release\n- [x] flag on\n\n## Notes\n\n- 11-02 hi\n"
-	if got := readTrail(t, s, "t"); got != want {
-		t.Errorf("got\n%s", got)
-	}
-	if err := s.Toggle("t", "1"); err == nil || err.Error() != "step 1 is a PR; it ticks itself once merged" {
-		t.Errorf("toggling a PR: %v", err)
+		if got := readTrail(t, s, "t"); got != "# t\n\n"+tt.want+"\n\n## Notes\n" {
+			t.Errorf("%+v %v:\n%s", tt.id, tt.ticked, got)
+		}
 	}
 }
 
@@ -338,7 +350,7 @@ func TestWorkerSteps(t *testing.T) {
 			t.Errorf("%q is a %s step", st.Value, st.Kind)
 		}
 	}
-	if err := s.Toggle("t", "1"); err != nil {
+	if _, _, err := s.SetTicked("t", "1", false); err != nil {
 		t.Fatal(err)
 	}
 	if steps, _ := s.Load("t"); steps[0].Ticked {

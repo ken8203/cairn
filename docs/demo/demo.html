@@ -124,6 +124,7 @@ body{font:12px/18.5px var(--mono);color:var(--ink);-webkit-font-smoothing:antial
 .p-bar .badge{font:600 10.5px/1 var(--mono);color:var(--orange);background:var(--orange-soft);padding:3px 8px;border-radius:999px}
 .p-body{position:absolute;top:34px;bottom:0;left:0;right:0;padding:16px 18px 12px;font:12.5px/23px var(--mono)}
 .p-row{display:block;white-space:pre;height:23px;line-height:23px;border-radius:5px;padding:0 6px;margin:0 -6px}
+.need{font-weight:700;color:#a86a00}
 .p-chip{display:inline-block;font:700 10.5px/15px var(--sans);color:#fff;background:var(--green-chip);
   border-radius:4px;padding:0 7px;vertical-align:1px}
 .p-foot{position:absolute;left:18px;right:18px;bottom:10px;border-top:1px solid #e7e0d1;padding-top:8px;font:11.5px/18px var(--mono)}
@@ -371,7 +372,7 @@ const T = {
   webSignal: 12.40, webDelivered: 13.20, wait2: 13.75,
   iosBlocked: 14.70, iosAsked: 15.45,
   replyStart: 16.15, replyEnd: 16.65, replyCmd: 16.90, iosResumed: 17.55, wait3: 17.45,
-  iosSignal: 18.50, iosDelivered: 19.25,
+  iosSignal: 18.50, iosDelivered: 19.25, asked: 19.72,
   panelKey: 19.95, panelOpen: 20.12, tick6: 21.55, tick7: 22.25,
   outro: 23.85
 };
@@ -414,6 +415,7 @@ const coordLines = [
   [T.wait3, bash("cairn wait")],
   [T.iosDelivered, out(`{"host":"devbox","status":"done","message":"…/acme/ios/pull/77"}`)],
   [19.50, `<span class="g">⏺</span> api#121, web#45, and ios#77 are open and green.`, 0.45],
+  [T.asked, bash(`cairn ask "may I merge api#121?"`)],
 ];
 
 const webLines = [
@@ -532,17 +534,20 @@ function renderPanel(t) {
 
   const rowBg = (a, rgb = "91,194,104") => a > 0 ? `background:rgba(${rgb},${(0.24 * a).toFixed(3)})` : "";
   const rows = [
-    [`<span class="dim"> 1</span> <span class="te b">▶</span> <span class="g">●</span> <span class="ln">api#121</span>  ${chip}  Retry failed checkouts`, 0],
-    [`<span class="dim"> 2</span>   <span class="g">●</span> <span class="ln">web#45</span>   ${chip}  Checkout v2 web UI`, fWeb],
-    [`<span class="dim"> 3</span>   <span class="g">●</span> <span class="ln">ios#77</span>   ${chip}  Checkout v2 on iOS`, fIos],
-    [`<span class="dim"> 4</span>   ☐ release api 1.4`, 0],
-    [`<span class="dim"> 5</span>   ☐ staging: enable CHECKOUT_V2`, 0],
-    ...(t6 ? [] : [[`<span class="dim"> 6</span>   ☐ cloud-a/checkout-web  <span class="g">done: <span class="ln">web#45</span></span>`, 0]]),
-    ...(t7 ? [] : [[`<span class="dim"> ${t6 ? 6 : 7}</span>   ☐ devbox/checkout-ios   <span class="g">done: <span class="ln">ios#77</span></span>`, 0]]),
+    [`<span class="dim"> 2</span> <span class="te b">▶</span> <span class="g">●</span> <span class="ln">api#121</span>  ${chip}  Retry failed checkouts`, 0],
+    [`<span class="dim"> 3</span>   <span class="g">●</span> <span class="ln">web#45</span>   ${chip}  Checkout v2 web UI`, fWeb],
+    [`<span class="dim"> 4</span>   <span class="g">●</span> <span class="ln">ios#77</span>   ${chip}  Checkout v2 on iOS`, fIos],
+    [`<span class="dim"> 5</span>   ☐ release api 1.4`, 0],
+    [`<span class="dim"> 6</span>   ☐ staging: enable CHECKOUT_V2`, 0],
+    ...(t6 ? [] : [[`<span class="dim"> 7</span>   ☐ cloud-a/checkout-web  <span class="g">done: <span class="ln">web#45</span></span>`, 0]]),
+    ...(t7 ? [] : [[`<span class="dim"> ${t6 ? 7 : 8}</span>   ☐ devbox/checkout-ios   <span class="g">done: <span class="ln">ios#77</span></span>`, 0]]),
   ];
 
   const html = [
     `<div class="p-row"><span class="b">checkout-v2</span>   ${bar}   <span class="dim">${d}/${n}</span></div>`,
+    `<div class="p-row"></div>`,
+    `<div class="p-row"><span class="need">Needs you (1)</span></div>`,
+    `<div class="p-row"><span class="dim"> 1</span>   <span class="dim">0m</span>  <span class="need">may I merge api#121?</span></div>`,
     `<div class="p-row"></div>`,
     `<div class="p-row" style="${rowBg(Math.max(f6, f7))}"><span class="dim">      ✓ ${d} done   d show</span></div>`,
     `<div class="p-row"></div>`,
@@ -688,7 +693,7 @@ function setT(t) {
   const n = totalSteps(t), d = doneSteps(t);
   const nextLbl = t >= T.apiRecorded ? "api#121" : "release api 1.4";
   st.innerHTML = `<span class="o">◆</span> <span class="dim">Opus</span>` + (t >= 4.02
-    ? `  <span class="faint">│</span>  <span class="b">checkout-v2</span> <span class="dim">${d}/${n}</span> <span class="te">▶</span> <span class="dim">${nextLbl}</span>` : "");
+    ? `  <span class="faint">│</span>  <span class="b">checkout-v2</span> <span class="dim">${d}/${n}</span>${t >= T.asked ? ` <span class="need">⚠ 1</span>` : ""} <span class="te">▶</span> <span class="dim">${nextLbl}</span>` : "");
   const stGlow = Math.max(pulse(t, T.apiRecorded, 0.7), pulse(t, T.webDelivered, 0.7), pulse(t, T.iosDelivered, 0.7));
   st.style.background = stGlow > 0 ? `rgba(91,194,104,${(0.24 * stGlow).toFixed(3)})` : "transparent";
 
@@ -773,7 +778,7 @@ function setT(t) {
   mon.style.transform = `translateY(${((1 - monU) * 12).toFixed(2)}px)`;
   if (t >= T.panelOpen - 0.1) renderPanel(t);
 
-  const keyEvents = [[T.panelKey, "⌃ ⌘ P", 0.65], [T.tick6 - 0.06, "6", 0.35], [T.tick7 - 0.06, "6", 0.35]];
+  const keyEvents = [[T.panelKey, "⌃ ⌘ P", 0.65], [T.tick6 - 0.06, "7", 0.35], [T.tick7 - 0.06, "7", 0.35]];
   const ke = keyEvents.filter(([at]) => t >= at).pop();
   const kw = document.getElementById("key-wrap");
   if (ke) {

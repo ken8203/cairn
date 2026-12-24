@@ -46,7 +46,8 @@ func newApp(t *testing.T, known map[string]github.PR) App {
 		Workers: worker.Cache{Dir: filepath.Join(dir, "cache", "cairn"), TTL: time.Minute, Query: func(string, []string) (map[string]worker.Status, error) {
 			return nil, errors.New("no Rex")
 		}},
-		Title: func(string) string { return "" },
+		Title:      func(string) string { return "" },
+		ClearMarks: func(string) error { return nil },
 	}
 }
 
@@ -191,7 +192,7 @@ func TestRenderLinksRefOnly(t *testing.T) {
 	})
 	writeTrail(t, a, "t", "# t\n\n- [ ] o/r#1\n- [ ] o/r#2\n")
 	a.Sessions.Bind("s1", "t")
-	line := render(a.gather(a.Find("s1", "", ""), false), 0, nil).lines[3]
+	line := render(a.gather(a.Find("s1", "", ""), false), 0, false, nil).lines[3]
 	want := "└ \x1b]8;;" + stacked + "\x1b\\\x1b[34;4mr#2\x1b[24;59;39m\x1b]8;;\x1b\\"
 	if !strings.Contains(line, want) {
 		t.Errorf("got %q, want it to contain %q", line, want)
@@ -206,7 +207,7 @@ func TestRenderChipsAndFailingCI(t *testing.T) {
 	})
 	writeTrail(t, a, "t", "# t\n\n- [ ] o/r#1\n- [ ] o/r#2\n")
 	a.Sessions.Bind("s1", "t")
-	lines := render(a.gather(a.Find("s1", "", ""), false), 0, nil).lines
+	lines := render(a.gather(a.Find("s1", "", ""), false), 0, false, nil).lines
 	if !strings.Contains(lines[2], "\x1b[38;2;255;255;255;48;2;130;80;223m merged \x1b[0m ") || !strings.Contains(lines[2], "\x1b[34;4mr#1") {
 		t.Errorf("merged row %q", lines[2])
 	}
@@ -236,7 +237,7 @@ func TestRenderWideTitles(t *testing.T) {
 	writeTrail(t, a, "t", "# t\n\n- [ ] o/r#1\n")
 	a.Sessions.Bind("s1", "t")
 	const width = 60
-	line := render(a.gather(a.Find("s1", "", ""), false), width, nil).lines[2]
+	line := render(a.gather(a.Find("s1", "", ""), false), width, false, nil).lines[2]
 	if w := ansi.StringWidth(line); w > width || !strings.HasSuffix(line, "…") {
 		t.Errorf("%d columns: %q", w, line)
 	}
@@ -265,7 +266,7 @@ func TestData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"trail":{"name":"t","done":2,"total":4,"steps":[` +
+	want := `{"trail":{"name":"t","done":2,"total":4,"needs_you":[],"steps":[` +
 		`{"n":1,"kind":"pr","done":true,"ref":"o/r#1","url":"` + base + `","title":"Add API","state":"merged","ci":"pass"},` +
 		`{"n":2,"kind":"pr","done":false,"ref":"o/r#2","url":"` + stacked + `","title":"Use API","state":"draft","ci":"pending","stacked_on":"o/r#1"},` +
 		`{"n":3,"kind":"text","text":"release","done":true},` +

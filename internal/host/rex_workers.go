@@ -15,6 +15,7 @@ var rexWorkersLua string
 type WorkerStatus struct {
 	State   string
 	Message string
+	Kind    string
 	Since   time.Time
 	// Reports are the records of the session's running programs, and the done and error
 	// ones OSC 7501 keeps past a program's end, the most pressing first.
@@ -160,6 +161,12 @@ func rexSessions(server string, names ...string) (map[string]rexSession, error) 
 	if err := json.Unmarshal(out, &res); err != nil {
 		return nil, fmt.Errorf("rex %s: %w", server, err)
 	}
+	// cairn's own records are for the user: a panel's are about other workers.
+	for _, s := range res.Sessions {
+		for i, b := range s.Blocks {
+			s.Blocks[i].Records = slices.DeleteFunc(b.Records, func(r rexRecord) bool { return r.App == "cairn" })
+		}
+	}
 	return res.Sessions, nil
 }
 
@@ -198,7 +205,7 @@ func (s rexSession) status() WorkerStatus {
 		if rexRank[r.State] > 0 {
 			st.State = r.State
 		}
-		st.Message, st.Since = r.Message, r.Since
+		st.Message, st.Kind, st.Since = r.Message, r.Kind, r.Since
 	}
 	return st
 }
