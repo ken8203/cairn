@@ -160,6 +160,12 @@ func rexSessions(server string, names ...string) (map[string]rexSession, error) 
 	if err := json.Unmarshal(out, &res); err != nil {
 		return nil, fmt.Errorf("rex %s: %w", server, err)
 	}
+	// cairn's own records are for the user: a panel's are about other workers.
+	for _, s := range res.Sessions {
+		for i, b := range s.Blocks {
+			s.Blocks[i].Records = slices.DeleteFunc(b.Records, func(r rexRecord) bool { return r.App == "cairn" })
+		}
+	}
 	return res.Sessions, nil
 }
 

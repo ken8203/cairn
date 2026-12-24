@@ -12,8 +12,8 @@ internal/github      PR state: one batched GraphQL request, the 60-second cache,
 internal/worker      worker status: the 15-second cache of what hosts say of workers, and
                      `cairn wait`'s outcomes
 internal/machine     config.toml's machines and pools, their load, picking one, `__machine`,
-                     the mailbox, the signal a worker reports with, what may be pruned and
-                     setting a machine up
+                     the mailbox, the signal a worker reports with, the mark a question leaves
+                     on its terminal, what may be pruned and setting a machine up
 internal/dispatch    `cairn worker`: starting a worker on a machine, giving it turns,
                      collecting its work and cleaning it; and `cairn prune`
 internal/session     agent and pane ids, session files, pane pointers, auto-created trails, folder lookup

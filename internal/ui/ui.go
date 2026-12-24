@@ -61,6 +61,8 @@ type App struct {
 	Dir       func(pane string) string
 	Spawn     func(args ...string) error
 	NamePanel func(what string)
+	// ClearMarks takes a trail's closed questions off the terminals that asked them.
+	ClearMarks func(trail string) error
 }
 
 func Editor(file string) *exec.Cmd {

@@ -57,6 +57,8 @@ func TestAdd(t *testing.T) {
 			"# t\n\n- [ ] o/r#9\n- [ ] o/r#10\n"},
 		{"before notes", "# t\n\n## Notes\n\n- 11-02 hi\n", false, []string{"a", "b"},
 			"# t\n\n- [ ] a\n- [ ] b\n\n## Notes\n\n- 11-02 hi\n"},
+		{"other text before notes is kept", "# t\n\nfor the v2 launch\n\n## Notes\n", false, []string{"a"},
+			"# t\n\nfor the v2 launch\n\n- [ ] a\n\n## Notes\n"},
 		{"no steps and no notes", "# t\n", false, []string{"a"},
 			"# t\n\n- [ ] a\n"},
 		{"a PR the trail has is not added again", sample, false, []string{"o/r#1", "https://github.com/o/r/pull/1/files", "release", "o/r#9", "o/r#9"},

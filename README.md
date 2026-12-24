@@ -95,6 +95,7 @@ cairn link <step> <pr> turn a free-text step into that PR once it's open
 cairn done <step>      tick a free-text or worker step
 cairn untick <step>    untick one
 cairn note <text>      append a note
+cairn ask "<question>" show you what only you can decide; `--done` closes it
 cairn panel            show or hide the trail beside this pane
 ```
 

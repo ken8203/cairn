@@ -6,6 +6,10 @@
 //	- [ ] release api 5.7       free-text step: ticked by hand
 //	- [ ] worker devbox/flags   worker step: follows an agent's live status, ticked by hand
 //
+//	## Needs you                a question for the user, only while one is open
+//
+//	- 2026-11-03T10:00:00+08:00 may I merge owner/repo#123?
+//
 //	## Notes
 //
 //	- 2026-11-02 free text
@@ -237,13 +241,39 @@ func parseStep(m []string) Step {
 	return s
 }
 
-func isNotes(line string) bool { return strings.HasPrefix(line, "## Notes") }
+const (
+	notesHeading = "## Notes"
+	needsHeading = "## Needs you"
+)
+
+func isNotes(line string) bool { return strings.HasPrefix(line, notesHeading) }
+
+// needsSection is the lines of the Needs you section, heading included, or the empty
+// range where it would go.
+func needsSection(lines []string) (start, end int) {
+	start = slices.IndexFunc(lines, func(l string) bool { return isNotes(l) || strings.TrimSpace(l) == needsHeading })
+	if start < 0 {
+		return len(lines), len(lines)
+	}
+	if isNotes(lines[start]) {
+		return start, start
+	}
+	next := slices.IndexFunc(lines[start+1:], func(l string) bool { return strings.HasPrefix(l, "## ") })
+	if next < 0 {
+		return start, len(lines)
+	}
+	return start, start + 1 + next
+}
 
 func stepLines(lines []string) iter.Seq2[int, []string] {
 	return func(yield func(int, []string) bool) {
+		needs, end := needsSection(lines)
 		for i, line := range lines {
 			if isNotes(line) {
 				return
+			}
+			if needs <= i && i < end {
+				continue
 			}
 			if m := stepLine.FindStringSubmatch(line); m != nil && !yield(i, m) {
 				return
@@ -252,19 +282,34 @@ func stepLines(lines []string) iter.Seq2[int, []string] {
 	}
 }
 
+// Content is one reading of a trail.
+type Content struct {
+	Steps     []Step
+	Questions []Question
+	Notes     []string
+}
+
 func (s Store) Load(name string) (steps []Step, notes []string) {
+	c := s.Read(name)
+	return c.Steps, c.Notes
+}
+
+func (s Store) Read(name string) (c Content) {
 	lines, _ := readLines(s.File(name))
 	for _, m := range matches(lines) {
-		steps = append(steps, m.Step)
+		c.Steps = append(c.Steps, m.Step)
+	}
+	for _, q := range openQuestions(lines) {
+		c.Questions = append(c.Questions, q.Question)
 	}
 	if at := slices.IndexFunc(lines, isNotes); at >= 0 {
 		for _, line := range lines[at+1:] {
 			if strings.TrimSpace(line) != "" {
-				notes = append(notes, StripControl(line))
+				c.Notes = append(c.Notes, StripControl(line))
 			}
 		}
 	}
-	return steps, notes
+	return c
 }
 
 func (s Store) URLs(name string) []string {
@@ -304,7 +349,7 @@ func (s Store) Add(name string, next bool, steps ...string) error {
 			return nil, nil
 		}
 		insertAt, before := -1, -1
-		notesAt := slices.IndexFunc(lines, isNotes)
+		sectionsAt, _ := needsSection(lines)
 		for i, m := range stepLines(lines) {
 			if st := parseStep(m); next && st.Kind != PRStep && !st.Ticked {
 				before = i
@@ -317,10 +362,8 @@ func (s Store) Add(name string, next bool, steps ...string) error {
 			return slices.Insert(lines, before, add...), nil
 		case insertAt >= 0:
 			return slices.Insert(lines, insertAt+1, add...), nil
-		case notesAt >= 0:
-			out := append([]string{lines[0], ""}, add...)
-			out = append(out, "")
-			return append(out, lines[notesAt:]...), nil
+		case sectionsAt < len(lines):
+			return slices.Insert(lines, sectionsAt, append(add, "")...), nil
 		default:
 			return append(append(lines, ""), add...), nil
 		}
@@ -476,20 +519,30 @@ func (s Store) Link(name, step, ref string) (row Row, err error) {
 	return row, err
 }
 
-func (s Store) Note(name, text string) error {
+func noteLine(text string) string {
 	text = StripControl(text)
 	if !datedNote.MatchString(text) {
 		text = time.Now().Format(time.DateOnly) + " " + text
 	}
+	return "- " + text
+}
+
+func (s Store) Note(name, text string) error {
 	unlock, err := s.lock(name)
 	if err != nil {
 		return err
 	}
 	defer unlock()
+	line := noteLine(text)
+	lines, _ := readLines(s.File(name))
+	// Written at the end of the file, it would join a last section of questions.
+	if start, end := needsSection(lines); start < end && end == len(lines) {
+		line = "\n" + notesHeading + "\n" + line
+	}
 	f, err := os.OpenFile(s.File(name), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(f, "- %s\n", text)
+	_, err = fmt.Fprintln(f, line)
 	return errors.Join(err, f.Close())
 }
