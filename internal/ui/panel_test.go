@@ -114,7 +114,7 @@ func TestPanelKeys(t *testing.T) {
 	if !strings.Contains(readTrail(t, m.app, "t"), "- [x] step 2\n") {
 		t.Errorf("step 2 not ticked:\n%s", readTrail(t, m.app, "t"))
 	}
-	if c := m.View().Content; !strings.Contains(c, dim("✓ step 2")) || strings.Contains(c, "done  d show") {
+	if c := plain(lines(m)); !strings.Contains(c, "✓ step 2") || strings.Contains(c, "done  d show") {
 		t.Errorf("ticked step moved:\n%s", c)
 	}
 	press(m, "d")
@@ -123,7 +123,7 @@ func TestPanelKeys(t *testing.T) {
 		t.Errorf("d did not fold the finished step:\n%s", c)
 	}
 	press(m, "d")
-	if !strings.Contains(m.View().Content, dim("✓ step 2")) {
+	if !strings.Contains(plain(lines(m)), "✓ step 2") {
 		t.Error("d did not list the finished step")
 	}
 	if cmd := press(m, "9"); cmd != nil {
@@ -165,10 +165,10 @@ func TestPanelTickDuringRefresh(t *testing.T) {
 	running := m.refresh(false)()
 	after := press(m, "1")
 	m.Update(running)
-	if !strings.Contains(m.View().Content, dim("✓ step 1")) {
+	if !strings.Contains(plain(lines(m)), "✓ step 1") {
 		t.Errorf("the tick was undone:\n%s", m.View().Content)
 	}
-	if _, next := m.Update(after()); next == nil || !strings.Contains(m.View().Content, dim("✓ step 1")) {
+	if _, next := m.Update(after()); next == nil || !strings.Contains(plain(lines(m)), "✓ step 1") {
 		t.Errorf("after the tick's refresh, next %v:\n%s", next != nil, m.View().Content)
 	}
 }
@@ -177,7 +177,7 @@ func TestPanelFoldsOnlyStepsFinishedBefore(t *testing.T) {
 	m := newPanel(t, 3, 20)
 	writeTrail(t, m.app, "t", "# t\n\n- [x] step 1\n- [ ] step 2\n- [ ] step 3\n")
 	m.Update(m.refresh(false)())
-	if got := lines(m); !strings.Contains(got[2], dim("✓ step 1")) || !strings.Contains(got[3], " 2") || !strings.Contains(got[3], "step 2") {
+	if got := lines(m); !strings.Contains(plain(got[2:3]), "✓ step 1") || !strings.Contains(got[3], " 2") || !strings.Contains(got[3], "step 2") {
 		t.Errorf("rows shifted:\n%s", strings.Join(got, "\n"))
 	}
 	press(m, "2")

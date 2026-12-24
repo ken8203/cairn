@@ -80,7 +80,8 @@ func TestNeedsYouViews(t *testing.T) {
 		"     12m  devbox/claims  which]0;x\n" +
 		"          branch?\n" +
 		"\n" +
-		"  1 ▶ ☐ devbox/claims  blocked: which]0…\n" +
+		"  1 ▶ ☐ devbox/claims  blocked:\n" +
+		"        which]0;x branch?\n" +
 		"  2   ☐ release"
 	if got := plain(lines); got != want {
 		t.Errorf("show:\n%s\nwant\n%s", got, want)

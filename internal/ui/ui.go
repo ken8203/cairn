@@ -249,9 +249,13 @@ func (s step) workerLine(paint bool) string {
 		status += ": " + trail.StripControl(s.status.Message)
 	}
 	if paint {
-		status = "\x1b[" + cmp.Or(workerColor[s.status.State], "2") + "m" + status + "\x1b[0m"
+		status = s.statusColor() + status + "\x1b[0m"
 	}
 	return s.Worker.String() + "  " + status
+}
+
+func (s step) statusColor() string {
+	return "\x1b[" + cmp.Or(workerColor[s.status.State], "2") + "m"
 }
 
 func age(d time.Duration) string {
@@ -524,20 +528,7 @@ func render(b *board, width int, keys bool, fold func(step) bool) *view {
 			}
 			if s.Kind != trail.PRStep {
 				v.targets = append(v.targets, tickStep{s.ID(), !s.Ticked})
-				text := trail.StripControl(s.Value)
-				if s.Kind == trail.WorkerStep {
-					text = linkPRs(s.workerLine(!s.done()))
-				}
-				if s.done() {
-					text = dim("✓ " + text)
-				} else {
-					text = "☐ " + text
-				}
-				line := fmt.Sprintf(" %s %s %s", dim(v.key()), marker, text)
-				if s.Kind == trail.WorkerStep && width > 0 {
-					line = ansi.Truncate(line, width, "…")
-				}
-				v.lines = append(v.lines, line)
+				v.stepLines(s, marker, width)
 				continue
 			}
 			url, p := s.Value, s.state
@@ -590,6 +581,33 @@ func render(b *board, width int, keys bool, fold func(step) bool) *view {
 		v.lines = append(v.lines, "", dim("No trail yet. `cairn use <name>` starts one for this session."))
 	}
 	return v
+}
+
+func (v *view) stepLines(s step, marker string, width int) {
+	mark, text, paint := "☐ ", trail.StripControl(s.Value), func(l string) string { return l }
+	if s.Kind == trail.WorkerStep {
+		text = linkPRs(s.workerLine(!s.done()))
+		paint = carryColor(s.statusColor())
+	}
+	if s.done() {
+		mark, paint = dim("✓ "), dim
+	}
+	head := fmt.Sprintf(" %s %s %s", dim(v.key()), marker, mark)
+	v.lines = append(v.lines, hang(head, text, width, paint)...)
+}
+
+// carryColor paints lines wrapped from one text in which color starts and lasts to the end.
+func carryColor(color string) func(string) string {
+	started := false
+	return func(l string) string {
+		if started {
+			return color + l + "\x1b[0m"
+		}
+		if started = strings.Contains(l, color); started {
+			l += "\x1b[0m"
+		}
+		return l
+	}
 }
 
 func bar(done, total int) string {

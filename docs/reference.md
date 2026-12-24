@@ -97,7 +97,9 @@ A PR whose base branch is another step's head is shown as stacked, with a hint o
 base has merged. Every row is numbered. A PR's ref is a link to it (OSC 8), blue and
 underlined, with a red curly underline while its
 CI fails, and its state is a chip in GitHub's color for it. A PR URL in a worker's message or a note shows as
-`repo#n`, linked and dotted underlined. Notes show their month and day, wrapped beside them.
+`repo#n`, linked and dotted underlined. Notes show their month and day, wrapped beside
+them, and a long text or worker step wraps under its own text; a PR's title is cut to one
+line.
 
 Writes take a lock and replace the trail atomically, so sessions adding steps at the same
 time don't lose one.
