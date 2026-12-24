@@ -779,6 +779,7 @@ All of cairn's state lives in `${CAIRN_HOME:-~/.cairn}`:
   sessions/<key>.json                  each session's trail, PRs and places
   panes/<pane-key>                     the last agent session that ran cairn in a pane
   hooked/<session>                     empty: this agent session ran cairn's SessionStart hook
+  rex-panel                            how Rex's panel was last seen: float or dock
   cache/prs/<owner>/<repo>/<n>.json    PR state from GitHub
   cache/workers/<host>/<name>.json     worker status from Rex
   cache/rex.json                       the Rex server of each machine a pool listed
@@ -876,7 +877,7 @@ README's [Panel](../README.md#panel) section shows how to bind it.
 
 | Host | Panel |
 | --- | --- |
-| Rex | a floating layer along the right of the window, labelled `cairn · <trail> <done>/<total>`; toggling minimizes and restores the window's panel for the same trail, and replaces one for another trail (`rex do - -b <block>` with a Lua script cairn carries) |
+| Rex | along the right of the window, floating or [docked](#rex-panel), labelled `cairn · <trail> <done>/<total>`; toggling hides and shows the window's panel for the same trail, and replaces one for another trail (`rex do - -b <block>` with a Lua script cairn carries) |
 | Herdr.app | a native `cairn` mod in saved Floating/Dock mode; otherwise a terminal named `cairn-<address>` from `hc run` |
 
 Rex starts an action's programs without the terminal's environment, where `rex` itself
@@ -927,6 +928,23 @@ The watched pane and the last refresh sit above the keys at the bottom. In Rex t
 `cairn · <trail> <done>/<total>`, which the pane header shows, and leaves a block the user
 labelled alone. A minimized panel keeps refreshing, so it shows the latest state when
 restored.
+
+### Rex panel
+
+The panel first opens floating. Rex's own Float Pane (`opt+cmd+enter`, or the pane's
+button) docks it among the panes and floats it again, and cairn follows: each toggle or
+`--close` notes in `rex-panel` which of the two it found, and the next panel opens that
+way.
+
+A floating panel is minimized and restored, so it keeps its place in the list. Rex can't
+minimize a docked pane: toggling closes it, and opens it again at the full height of the
+window, 28% wide, without taking focus. Rex's Autobalance setting evens out a tab's panes
+when one opens, so for a second cairn puts the width back if that happens. When a zoomed
+pane covers the docked panel, toggling shows it instead. Toggling from the panel itself
+hides it.
+
+In a window's own panes, cairn takes only a terminal it started for the panel, so a pane
+of yours named `cairn` is left alone.
 
 ### Herdr.app panel
 
