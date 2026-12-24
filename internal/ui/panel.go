@@ -167,23 +167,29 @@ func (m *panel) key(k string) tea.Cmd {
 		if i > len(m.v.targets) {
 			return nil
 		}
-		picked := m.v.targets[i-1]
-		if s, ok := strings.CutPrefix(picked, "step:"); ok {
-			if err := m.app.Sessions.Trails.Toggle(m.b.name, s); err != nil {
-				m.err = err
-				return tea.Quit
+		switch picked := m.v.targets[i-1].(type) {
+		case openPR:
+			return func() tea.Msg {
+				browser.New("", io.Discard, io.Discard).Browse(picked.url)
+				return nil
 			}
-			m.b.steps, m.b.notes = m.app.loadSteps(m.b.name)
-			m.app.read(m.b)
-			m.layout()
-			return m.refresh(false)
-		}
-		return func() tea.Msg {
-			browser.New("", io.Discard, io.Discard).Browse(picked)
-			return nil
+		case tickStep:
+			return m.edited(m.app.Sessions.Trails.SetStep(m.b.name, picked.id, picked.ticked))
 		}
 	}
 	return nil
+}
+
+// edited shows the trail as a key just left it, ahead of the refresh.
+func (m *panel) edited(err error) tea.Cmd {
+	if err != nil {
+		m.err = err
+		return tea.Quit
+	}
+	m.b.steps, m.b.notes = m.app.loadSteps(m.b.name)
+	m.app.read(m.b)
+	m.layout()
+	return m.refresh(false)
 }
 
 func (m *panel) View() tea.View {

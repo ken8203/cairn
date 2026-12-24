@@ -267,7 +267,17 @@ func bold(s string) string { return "\x1b[1m" + s + "\x1b[0m" }
 
 type view struct {
 	lines   []string
-	targets []string
+	targets []target
+}
+
+// target is what a row's digit key acts on: an openPR or a tickStep.
+type target any
+
+type openPR struct{ url string }
+
+type tickStep struct {
+	id     trail.StepID
+	ticked bool
 }
 
 type board struct {
@@ -409,7 +419,7 @@ func (v *view) prLine(p github.PR, url string, width int, marker string, refWidt
 	if p.Finished() {
 		mark = dim("✓")
 	}
-	v.targets = append(v.targets, url)
+	v.targets = append(v.targets, openPR{url})
 	if width > 0 {
 		rest := width - refWidth - prRowChrome - ansi.StringWidth(hint)
 		if hint != "" {
@@ -482,7 +492,7 @@ func render(b *board, width int, fold func(step) bool) *view {
 				marker = "\x1b[1;36m▶\x1b[0m"
 			}
 			if s.Kind != trail.PRStep {
-				v.targets = append(v.targets, fmt.Sprintf("step:%d", i+1))
+				v.targets = append(v.targets, tickStep{s.ID(), !s.Ticked})
 				text := trail.StripControl(s.Value)
 				if s.Kind == trail.WorkerStep {
 					text = linkPRs(s.workerLine(!s.done()))

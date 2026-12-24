@@ -844,7 +844,9 @@ It heads the trail with a progress bar, and folds steps finished before it showe
 into one `✓ <n> done` line, which `d` expands and folds again. A step that finishes while
 shown keeps its row until `d` folds it, so the rows below don't shift under the keys and
 a key pressed again unticks its step. The rows it lists are numbered for its keys, so
-while finished steps are folded a row's number is not its step's. The watched pane and the
+while finished steps are folded a row's number is not its step's. A key acts on the step
+its row showed, even if others have joined the trail since, and does nothing if that step
+is gone. The watched pane and the
 last refresh sit above the keys at the bottom. In Rex the panel labels its own block
 `cairn · <trail> <done>/<total>`, which the pane header shows, and leaves a block the user
 labelled alone. A minimized panel keeps refreshing, so it shows the latest state when

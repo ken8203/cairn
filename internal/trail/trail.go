@@ -212,7 +212,17 @@ type Step struct {
 	Ticked bool
 	Value  string
 	Worker Worker
+	// Nth is how many steps before it have the same Value.
+	Nth int
 }
+
+// StepID still names a step once others join the trail.
+type StepID struct {
+	Value string
+	Nth   int
+}
+
+func (s Step) ID() StepID { return StepID{s.Value, s.Nth} }
 
 func (s Step) Followed() bool { return s.Kind == WorkerStep && !s.Ticked }
 
@@ -244,8 +254,8 @@ func stepLines(lines []string) iter.Seq2[int, []string] {
 
 func (s Store) Load(name string) (steps []Step, notes []string) {
 	lines, _ := readLines(s.File(name))
-	for _, m := range stepLines(lines) {
-		steps = append(steps, parseStep(m))
+	for _, m := range matches(lines) {
+		steps = append(steps, m.Step)
 	}
 	if at := slices.IndexFunc(lines, isNotes); at >= 0 {
 		for _, line := range lines[at+1:] {
@@ -336,6 +346,18 @@ func (m match) name() string {
 	return StripControl(m.Value)
 }
 
+func matches(lines []string) []match {
+	var rows []match
+	same := map[string]int{}
+	for i, m := range stepLines(lines) {
+		st := parseStep(m)
+		st.Nth = same[st.Value]
+		same[st.Value]++
+		rows = append(rows, match{Step: st, n: len(rows) + 1, line: i})
+	}
+	return rows
+}
+
 func listed(matches []match) string {
 	var out []string
 	for _, m := range matches {
@@ -345,10 +367,7 @@ func listed(matches []match) string {
 }
 
 func find(lines []string, step string, pending func(Step) bool) (match, error) {
-	var rows []match
-	for i, m := range stepLines(lines) {
-		rows = append(rows, match{Step: parseStep(m), n: len(rows) + 1, line: i})
-	}
+	rows := matches(lines)
 	if strings.Trim(step, "0123456789") == "" {
 		n, _ := strconv.Atoi(step)
 		if n < 1 || n > len(rows) {
@@ -390,9 +409,18 @@ func find(lines []string, step string, pending func(Step) bool) (match, error) {
 	return found[max(0, slices.IndexFunc(found, func(r match) bool { return pending(r.Step) }))], nil
 }
 
-func (s Store) mark(name, step string, to func(ticked bool) bool) (row Row, changed bool, err error) {
+func (m match) tick(lines []string, ticked bool) []string {
+	box := "- [ ] "
+	if ticked {
+		box = "- [x] "
+	}
+	lines[m.line] = box + m.Value
+	return lines
+}
+
+func (s Store) SetTicked(name, step string, ticked bool) (row Row, changed bool, err error) {
 	err = s.update(name, func(lines []string) ([]string, error) {
-		at, err := find(lines, step, func(st Step) bool { return to(st.Ticked) != st.Ticked })
+		at, err := find(lines, step, func(st Step) bool { return st.Ticked != ticked })
 		if err != nil {
 			return nil, err
 		}
@@ -400,27 +428,24 @@ func (s Store) mark(name, step string, to func(ticked bool) bool) (row Row, chan
 			return nil, fmt.Errorf("step %d is a PR; it ticks itself once merged", at.n)
 		}
 		row = at.row()
-		ticked := to(at.Ticked)
-		if changed = ticked != at.Ticked; !changed {
+		if changed = at.Ticked != ticked; !changed {
 			return nil, nil
 		}
-		box := "- [ ] "
-		if ticked {
-			box = "- [x] "
-		}
-		lines[at.line] = box + at.Value
-		return lines, nil
+		return at.tick(lines, ticked), nil
 	})
 	return row, changed, err
 }
 
-func (s Store) SetTicked(name, step string, ticked bool) (Row, bool, error) {
-	return s.mark(name, step, func(bool) bool { return ticked })
-}
-
-func (s Store) Toggle(name, step string) error {
-	_, _, err := s.mark(name, step, func(ticked bool) bool { return !ticked })
-	return err
+// SetStep ticks or unticks exactly that step, and does nothing once it is gone.
+func (s Store) SetStep(name string, id StepID, ticked bool) error {
+	return s.update(name, func(lines []string) ([]string, error) {
+		rows := matches(lines)
+		at := slices.IndexFunc(rows, func(r match) bool { return r.Kind != PRStep && r.ID() == id })
+		if at < 0 {
+			return nil, nil
+		}
+		return rows[at].tick(lines, ticked), nil
+	})
 }
 
 func (s Store) Link(name, step, ref string) (row Row, err error) {

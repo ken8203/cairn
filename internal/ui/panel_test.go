@@ -137,6 +137,29 @@ func TestPanelKeys(t *testing.T) {
 	}
 }
 
+func TestPanelKeysAfterRowsShift(t *testing.T) {
+	const rows = "- [ ] smoke test\n- [ ] release\n- [ ] smoke test\n"
+	m := newPanel(t, 0, 20)
+	file := func(rows string) {
+		t.Helper()
+		writeTrail(t, m.app, "t", "# t\n\n"+rows+"\n## Notes\n")
+	}
+	for _, tt := range []struct{ name, now, key, want string }{
+		{"a PR joined above", "- [ ] o/r#1\n" + rows, "2", "- [ ] o/r#1\n- [ ] smoke test\n- [x] release\n- [ ] smoke test\n"},
+		{"the second of two alike", "- [ ] o/r#1\n" + rows, "3", "- [ ] o/r#1\n- [ ] smoke test\n- [ ] release\n- [x] smoke test\n"},
+		{"the step is gone", "- [ ] smoke test\n- [ ] announce release\n", "2", "- [ ] smoke test\n- [ ] announce release\n"},
+		{"ticked elsewhere", "- [ ] smoke test\n- [x] release\n", "2", "- [ ] smoke test\n- [x] release\n"},
+	} {
+		file(rows)
+		m.Update(m.refresh(false)())
+		file(tt.now)
+		press(m, tt.key)
+		if got := readTrail(t, m.app, "t"); got != "# t\n\n"+tt.want+"\n## Notes\n" {
+			t.Errorf("%s:\n%s", tt.name, got)
+		}
+	}
+}
+
 func TestPanelTickDuringRefresh(t *testing.T) {
 	m := newPanel(t, 2, 20)
 	running := m.refresh(false)()
