@@ -97,7 +97,10 @@ A PR whose base branch is another step's head is shown as stacked, with a hint o
 base has merged. Every row is numbered. A PR's ref is a link to it (OSC 8), blue and
 underlined, with a red curly underline while its
 CI fails, and its state is a chip in GitHub's color for it. A PR URL in a worker's message or a note shows as
-`repo#n`, linked and dotted underlined. Notes show their month and day, wrapped beside them.
+`repo#n`, linked and dotted underlined. Notes show their month and day, wrapped beside
+them, and a long text or worker step wraps under its own text; a PR's title is cut to one
+line. `cairn` and `cairn show` list every step and note in the trail's order; the TUI panel
+[groups and folds them](#panel).
 
 Writes take a lock and replace the trail atomically, so sessions adding steps at the same
 time don't lose one.
@@ -894,14 +897,33 @@ their 5 minutes pass: one program status record, `blocked` with `app=cairn:id=wo
 kind `auth` if any of them is, else `question`, with the first one's message and how many
 more there are. It is cleared when none is left and when the panel quits.
 
-It heads the trail with a progress bar, and folds steps finished before it showed them
-into one `✓ <n> done` line, which `d` expands and folds again. A step that finishes while
-shown keeps its row until `d` folds it, so the rows below don't shift under the keys and
-a key pressed again unticks its step. The rows it lists are numbered for its keys, so
-while finished steps are folded a row's number is not its step's. A key acts on the step
-its row showed, even if others have joined the trail since, and does nothing if that step
-is gone. The watched pane and the
-last refresh sit above the keys at the bottom. In Rex the panel labels its own block
+It heads the trail with a progress bar, then lists the steps in groups, each in the
+trail's order. A group without steps is left out.
+
+| Group | Steps |
+| --- | --- |
+| `In progress` | open and draft PRs, and unticked worker steps in any state |
+| `Next` | every other unfinished step, a PR of unknown state included |
+| `✓ <n> done` | finished steps, folded into that line; `d` lists them under it, and folds them again |
+
+`▶` marks the trail's next step, whichever group it is in, and a stacked PR keeps its `└`
+when its parent is in another group.
+
+A row keeps its group and its place until `d` folds the finished steps, whatever happens
+to its step: one that finishes, a PR that is merged or reopened, a finished step you
+untick. So rows don't move between groups under the keys, and a key pressed again unticks
+its step. Folding puts every step in the group it belongs to by then, as opening the panel
+or switching to another trail does. Only a PR of unknown state moves by itself, once, when
+its state first arrives, usually with the first refresh after opening.
+
+The rows are numbered from top to bottom for the number keys, so a row's number is not its
+step's. A key acts on the step its row showed, even if others have joined the trail since,
+and does nothing if that step is gone.
+
+Under `Notes` is the latest note, in full, with how many older ones there are; `n` shows
+all of them, oldest first, and folds them again.
+
+The watched pane and the last refresh sit above the keys at the bottom. In Rex the panel labels its own block
 `cairn · <trail> <done>/<total>`, which the pane header shows, and leaves a block the user
 labelled alone. A minimized panel keeps refreshing, so it shows the latest state when
 restored.

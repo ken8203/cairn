@@ -80,7 +80,7 @@ func TestWorkerViews(t *testing.T) {
 	})
 	f := a.Find("s1", "", "")
 	b := a.gather(f, false)
-	lines := render(b, 0, false, nil).lines
+	lines := render(b, 0, nil).lines
 	want := "t  ▰▰▱▱▱▱▱▱▱▱  1/5\n\n" +
 		"  1   ✓ devbox/old  gone\n" +
 		"  2 ▶ ☐ devbox/claims  blocked: which]0;pwned base branch?\n" +
@@ -96,9 +96,19 @@ func TestWorkerViews(t *testing.T) {
 
 	a, _ = workerApp(t, map[string]worker.Status{"claims": {State: "blocked", Message: long}})
 	f = a.Find("s1", "", "")
-	line := render(a.gather(f, false), 50, false, nil).lines[3]
-	if w := ansi.StringWidth(line); w > 50 || !strings.HasSuffix(ansi.Strip(line), "…") {
-		t.Errorf("%d columns: %q", w, line)
+	rows := render(a.gather(f, false), 50, nil).lines[3:8]
+	wantRows := "  2 ▶ ☐ devbox/claims  blocked: needs a decision,\n" +
+		"        and another, and another, and another, and\n" +
+		"        another, and another, and another, and\n" +
+		"        another, and another, and another, and\n" +
+		"        another"
+	if got := plain(rows); got != wantRows {
+		t.Errorf("wrapped:\n%s\nwant\n%s", got, wantRows)
+	}
+	for _, l := range rows {
+		if !strings.Contains(l, "\x1b[1;33m") || !strings.HasSuffix(l, "\x1b[0m") {
+			t.Errorf("color not on its own line: %q", l)
+		}
 	}
 	if got := ansi.Strip(a.Statusline(f)); !strings.HasPrefix(got, "t 1/5 · ▶ devbox/claims  blocked: needs a decision") || !strings.HasSuffix(got, "…") || ansi.StringWidth(got) > len("t 1/5 · ▶ ")+statusWorkerWidth {
 		t.Errorf("statusline = %q", got)
@@ -192,7 +202,7 @@ func TestTickedWorkerStatus(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			a, _ := workerApp(t, map[string]worker.Status{"old": tc.status})
 			f := a.Find("s1", "", "")
-			if got := ansi.Strip(render(a.gather(f, false), 0, false, nil).lines[2]); got != "  1   ✓ "+tc.want {
+			if got := ansi.Strip(render(a.gather(f, false), 0, nil).lines[2]); got != "  1   ✓ "+tc.want {
 				t.Errorf("row = %q, want %q", got, tc.want)
 			}
 			s := a.Data(f).Trail.Steps[0]

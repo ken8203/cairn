@@ -43,7 +43,7 @@ const (
 
 const barWidth = 10
 
-const markIndent = "      "
+const noteIndent = "         "
 
 const (
 	ownerTitleWidth   = 24
@@ -101,7 +101,7 @@ func (a App) Show(f session.Found, width int) []string {
 	a.Cache.Refresh(false, b.urls())
 	a.read(b)
 	a.readOwners(b)
-	return render(b, width, false, nil).lines
+	return render(b, width, nil).lines
 }
 
 func (a App) Data(f session.Found) Data {
@@ -249,9 +249,13 @@ func (s step) workerLine(paint bool) string {
 		status += ": " + trail.StripControl(s.status.Message)
 	}
 	if paint {
-		status = "\x1b[" + cmp.Or(workerColor[s.status.State], "2") + "m" + status + "\x1b[0m"
+		status = s.statusColor() + status + "\x1b[0m"
 	}
 	return s.Worker.String() + "  " + status
+}
+
+func (s step) statusColor() string {
+	return "\x1b[" + cmp.Or(workerColor[s.status.State], "2") + "m"
 }
 
 func age(d time.Duration) string {
@@ -472,7 +476,8 @@ func repoOf(url string) string {
 	return repo
 }
 
-func render(b *board, width int, keys bool, fold func(step) bool) *view {
+// render lays the trail out in its own order, or as the panel arranged it.
+func render(b *board, width int, arranged *arrangement) *view {
 	v := &view{}
 	var untracked []string
 
@@ -500,45 +505,18 @@ func render(b *board, width int, keys bool, fold func(step) bool) *view {
 		v.lines = append(v.lines, "")
 		now := time.Now()
 		if needs := b.needs(now); len(needs) > 0 {
-			v.needLines(needs, now, width, keys)
+			v.needLines(needs, now, width, arranged != nil)
 		}
-		if fold == nil {
-			fold = func(step) bool { return false }
-		}
-		folded := 0
-		for _, s := range b.steps {
-			if fold(s) {
-				folded++
-			}
-		}
-		if folded > 0 {
-			v.lines = append(v.lines, markIndent+dim(fmt.Sprintf("✓ %d done  d show", folded)))
-		}
-		for i, s := range b.steps {
-			if fold(s) {
-				continue
-			}
+		row := func(i int) {
+			s := b.steps[i]
 			marker := " "
 			if i == next {
 				marker = "\x1b[1;36m▶\x1b[0m"
 			}
 			if s.Kind != trail.PRStep {
 				v.targets = append(v.targets, tickStep{s.ID(), !s.Ticked})
-				text := trail.StripControl(s.Value)
-				if s.Kind == trail.WorkerStep {
-					text = linkPRs(s.workerLine(!s.done()))
-				}
-				if s.done() {
-					text = dim("✓ " + text)
-				} else {
-					text = "☐ " + text
-				}
-				line := fmt.Sprintf(" %s %s %s", dim(v.key()), marker, text)
-				if s.Kind == trail.WorkerStep && width > 0 {
-					line = ansi.Truncate(line, width, "…")
-				}
-				v.lines = append(v.lines, line)
-				continue
+				v.stepLines(s, marker, width)
+				return
 			}
 			url, p := s.Value, s.state
 			var indent string
@@ -556,11 +534,25 @@ func render(b *board, width int, keys bool, fold func(step) bool) *view {
 			}
 			v.prLine(p, url, width, marker, refWidth, indent, hints)
 		}
+		notes, older := b.notes, 0
+		if arranged == nil {
+			for i := range b.steps {
+				row(i)
+			}
+		} else {
+			v.groupLines(b, arranged, row)
+			if !arranged.allNotes {
+				notes, older = latestNote(notes)
+			}
+		}
 
-		if len(b.notes) > 0 {
+		if len(notes) > 0 {
 			v.lines = append(v.lines, "", bold("Notes"))
-			for _, n := range b.notes {
+			for _, n := range notes {
 				v.lines = append(v.lines, noteLines(n, width)...)
+			}
+			if older > 0 {
+				v.lines = append(v.lines, noteIndent+dim(fmt.Sprintf("%d older  n show", older)))
 			}
 		}
 		for _, url := range b.touched {
@@ -590,6 +582,33 @@ func render(b *board, width int, keys bool, fold func(step) bool) *view {
 		v.lines = append(v.lines, "", dim("No trail yet. `cairn use <name>` starts one for this session."))
 	}
 	return v
+}
+
+func (v *view) stepLines(s step, marker string, width int) {
+	mark, text, paint := "☐ ", trail.StripControl(s.Value), func(l string) string { return l }
+	if s.Kind == trail.WorkerStep {
+		text = linkPRs(s.workerLine(!s.done()))
+		paint = carryColor(s.statusColor())
+	}
+	if s.done() {
+		mark, paint = dim("✓ "), dim
+	}
+	head := fmt.Sprintf(" %s %s %s", dim(v.key()), marker, mark)
+	v.lines = append(v.lines, hang(head, text, width, paint)...)
+}
+
+// carryColor paints lines wrapped from one text in which color starts and lasts to the end.
+func carryColor(color string) func(string) string {
+	started := false
+	return func(l string) string {
+		if started {
+			return color + l + "\x1b[0m"
+		}
+		if started = strings.Contains(l, color); started {
+			l += "\x1b[0m"
+		}
+		return l
+	}
 }
 
 func bar(done, total int) string {
