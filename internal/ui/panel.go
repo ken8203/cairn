@@ -15,7 +15,7 @@ import (
 	"github.com/ken8203/cairn/internal/trail"
 )
 
-const keysHelp = "1-9 open/tick · d done · e edit · r refresh · q close"
+const keysHelp = "1-9 open/tick · d done · n notes · e edit · r refresh · q close"
 
 type panel struct {
 	app           App
@@ -26,8 +26,7 @@ type panel struct {
 	clock         string
 	top           int
 	width, height int
-	all           bool
-	listed        map[string]bool
+	arranged      arrangement
 	named         string
 	reported      string
 	clearing      sync.WaitGroup
@@ -91,19 +90,7 @@ func (m *panel) interval() time.Duration {
 
 func (m *panel) layout() {
 	if m.b != nil {
-		if m.listed == nil {
-			m.listed = map[string]bool{}
-		}
-		for _, s := range m.b.steps {
-			if !s.done() {
-				m.listed[s.Value] = true
-			}
-		}
-		var fold func(step) bool
-		if !m.all {
-			fold = func(s step) bool { return s.done() && !m.listed[s.Value] }
-		}
-		m.v = render(m.b, m.width, true, fold)
+		m.v = render(m.b, m.width, &m.arranged)
 	}
 	m.scroll(0)
 }
@@ -156,10 +143,10 @@ func (m *panel) key(k string) tea.Cmd {
 	case "r":
 		return m.refresh(true)
 	case "d":
-		m.all = !m.all
-		if !m.all {
-			m.listed = nil
-		}
+		m.arranged.toggleDone()
+		m.layout()
+	case "n":
+		m.arranged.allNotes = !m.arranged.allNotes
 		m.layout()
 	case "j", "down":
 		m.scroll(1)

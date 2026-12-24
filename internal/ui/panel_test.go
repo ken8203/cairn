@@ -47,8 +47,9 @@ func lines(m *panel) []string { return strings.Split(m.View().Content, "\n") }
 
 func TestPanelLayout(t *testing.T) {
 	m := newPanel(t, 3, 20)
+	m.Update(tea.WindowSizeMsg{Width: 75, Height: 20})
 	got := lines(m)
-	if len(got) != 5+3 {
+	if len(got) != 6+3 {
 		t.Fatalf("got %d lines:\n%s", len(got), strings.Join(got, "\n"))
 	}
 	if !strings.HasPrefix(got[0], bold("t")+"  ") || !strings.HasPrefix(got[len(got)-2], "\x1b[2mmy pane · ") {
@@ -64,7 +65,7 @@ func TestPanelLayout(t *testing.T) {
 }
 
 func TestPanelScroll(t *testing.T) {
-	m := newPanel(t, 12, 10)
+	m := newPanel(t, 11, 10)
 	if got := lines(m); len(got) != 10 || !strings.Contains(got[9], "1-7/14 · j/k · ") {
 		t.Fatalf("frame:\n%s", strings.Join(got, "\n"))
 	}
@@ -80,7 +81,7 @@ func TestPanelScroll(t *testing.T) {
 	if m.top != 7 {
 		t.Errorf("top = %d, want it held at 7", m.top)
 	}
-	if got := lines(m); !strings.Contains(got[len(got)-1], "8-14/14") || !strings.Contains(got[len(got)-4], "step 12") {
+	if got := lines(m); !strings.Contains(got[len(got)-1], "8-14/14") || !strings.Contains(got[len(got)-4], "step 11") {
 		t.Errorf("bottom frame:\n%s", strings.Join(got, "\n"))
 	}
 	press(m, "k")
@@ -114,7 +115,7 @@ func TestPanelKeys(t *testing.T) {
 	if !strings.Contains(readTrail(t, m.app, "t"), "- [x] step 2\n") {
 		t.Errorf("step 2 not ticked:\n%s", readTrail(t, m.app, "t"))
 	}
-	if c := plain(lines(m)); !strings.Contains(c, "✓ step 2") || strings.Contains(c, "done  d show") {
+	if c := plain(lines(m)); !strings.Contains(c, "  2   ✓ step 2\n") || strings.Contains(c, "done  d show") {
 		t.Errorf("ticked step moved:\n%s", c)
 	}
 	press(m, "d")
@@ -123,7 +124,7 @@ func TestPanelKeys(t *testing.T) {
 		t.Errorf("d did not fold the finished step:\n%s", c)
 	}
 	press(m, "d")
-	if !strings.Contains(plain(lines(m)), "✓ step 2") {
+	if !strings.Contains(plain(lines(m)), "✓ 1 done  d hide\n  3   ✓ step 2\n") {
 		t.Error("d did not list the finished step")
 	}
 	if cmd := press(m, "9"); cmd != nil {
@@ -165,10 +166,10 @@ func TestPanelTickDuringRefresh(t *testing.T) {
 	running := m.refresh(false)()
 	after := press(m, "1")
 	m.Update(running)
-	if !strings.Contains(plain(lines(m)), "✓ step 1") {
+	if !strings.Contains(plain(lines(m)), "  1   ✓ step 1\n") {
 		t.Errorf("the tick was undone:\n%s", m.View().Content)
 	}
-	if _, next := m.Update(after()); next == nil || !strings.Contains(plain(lines(m)), "✓ step 1") {
+	if _, next := m.Update(after()); next == nil || !strings.Contains(plain(lines(m)), "  1   ✓ step 1\n") {
 		t.Errorf("after the tick's refresh, next %v:\n%s", next != nil, m.View().Content)
 	}
 }
@@ -177,8 +178,8 @@ func TestPanelFoldsOnlyStepsFinishedBefore(t *testing.T) {
 	m := newPanel(t, 3, 20)
 	writeTrail(t, m.app, "t", "# t\n\n- [x] step 1\n- [ ] step 2\n- [ ] step 3\n")
 	m.Update(m.refresh(false)())
-	if got := lines(m); !strings.Contains(plain(got[2:3]), "✓ step 1") || !strings.Contains(got[3], " 2") || !strings.Contains(got[3], "step 2") {
-		t.Errorf("rows shifted:\n%s", strings.Join(got, "\n"))
+	if got := plain(lines(m)); !strings.Contains(got, "Next\n  1   ✓ step 1\n  2 ▶ ☐ step 2\n") {
+		t.Errorf("rows shifted:\n%s", got)
 	}
 	press(m, "2")
 	if !strings.Contains(readTrail(t, m.app, "t"), "- [x] step 2\n") {
@@ -188,8 +189,8 @@ func TestPanelFoldsOnlyStepsFinishedBefore(t *testing.T) {
 	reopened := &panel{app: m.app, target: "p1", v: &view{}}
 	reopened.Update(tea.WindowSizeMsg{Width: 60, Height: 20})
 	reopened.Update(reopened.refresh(false)())
-	if got := lines(reopened); !strings.Contains(got[2], dim("✓ 2 done  d show")) || !strings.Contains(got[3], "step 3") {
-		t.Errorf("reopened panel:\n%s", strings.Join(got, "\n"))
+	if got := plain(lines(reopened)); !strings.Contains(got, "Next\n  1 ▶ ☐ step 3\n\n✓ 2 done  d show\n") {
+		t.Errorf("reopened panel:\n%s", got)
 	}
 }
 

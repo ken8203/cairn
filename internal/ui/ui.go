@@ -43,7 +43,7 @@ const (
 
 const barWidth = 10
 
-const markIndent = "      "
+const noteIndent = "         "
 
 const (
 	ownerTitleWidth   = 24
@@ -101,7 +101,7 @@ func (a App) Show(f session.Found, width int) []string {
 	a.Cache.Refresh(false, b.urls())
 	a.read(b)
 	a.readOwners(b)
-	return render(b, width, false, nil).lines
+	return render(b, width, nil).lines
 }
 
 func (a App) Data(f session.Found) Data {
@@ -476,7 +476,8 @@ func repoOf(url string) string {
 	return repo
 }
 
-func render(b *board, width int, keys bool, fold func(step) bool) *view {
+// render lays the trail out in its own order, or as the panel arranged it.
+func render(b *board, width int, arranged *arrangement) *view {
 	v := &view{}
 	var untracked []string
 
@@ -504,24 +505,10 @@ func render(b *board, width int, keys bool, fold func(step) bool) *view {
 		v.lines = append(v.lines, "")
 		now := time.Now()
 		if needs := b.needs(now); len(needs) > 0 {
-			v.needLines(needs, now, width, keys)
+			v.needLines(needs, now, width, arranged != nil)
 		}
-		if fold == nil {
-			fold = func(step) bool { return false }
-		}
-		folded := 0
-		for _, s := range b.steps {
-			if fold(s) {
-				folded++
-			}
-		}
-		if folded > 0 {
-			v.lines = append(v.lines, markIndent+dim(fmt.Sprintf("✓ %d done  d show", folded)))
-		}
-		for i, s := range b.steps {
-			if fold(s) {
-				continue
-			}
+		row := func(i int) {
+			s := b.steps[i]
 			marker := " "
 			if i == next {
 				marker = "\x1b[1;36m▶\x1b[0m"
@@ -529,7 +516,7 @@ func render(b *board, width int, keys bool, fold func(step) bool) *view {
 			if s.Kind != trail.PRStep {
 				v.targets = append(v.targets, tickStep{s.ID(), !s.Ticked})
 				v.stepLines(s, marker, width)
-				continue
+				return
 			}
 			url, p := s.Value, s.state
 			var indent string
@@ -547,11 +534,25 @@ func render(b *board, width int, keys bool, fold func(step) bool) *view {
 			}
 			v.prLine(p, url, width, marker, refWidth, indent, hints)
 		}
+		notes, older := b.notes, 0
+		if arranged == nil {
+			for i := range b.steps {
+				row(i)
+			}
+		} else {
+			v.groupLines(b, arranged, row)
+			if !arranged.allNotes {
+				notes, older = latestNote(notes)
+			}
+		}
 
-		if len(b.notes) > 0 {
+		if len(notes) > 0 {
 			v.lines = append(v.lines, "", bold("Notes"))
-			for _, n := range b.notes {
+			for _, n := range notes {
 				v.lines = append(v.lines, noteLines(n, width)...)
+			}
+			if older > 0 {
+				v.lines = append(v.lines, noteIndent+dim(fmt.Sprintf("%d older  n show", older)))
 			}
 		}
 		for _, url := range b.touched {

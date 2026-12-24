@@ -71,7 +71,7 @@ func needsApp(t *testing.T) App {
 func TestNeedsYouViews(t *testing.T) {
 	a := needsApp(t)
 	f := a.Find("s1", "", "")
-	lines := render(a.gather(f, false), 40, false, nil).lines
+	lines := render(a.gather(f, false), 40, nil).lines
 	want := "t  ▱▱▱▱▱▱▱▱▱▱  0/2\n\n" +
 		"Needs you (3)\n" +
 		"      2h  may I merge acme/web#45 before\n" +

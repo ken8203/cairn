@@ -80,7 +80,7 @@ func TestWorkerViews(t *testing.T) {
 	})
 	f := a.Find("s1", "", "")
 	b := a.gather(f, false)
-	lines := render(b, 0, false, nil).lines
+	lines := render(b, 0, nil).lines
 	want := "t  ▰▰▱▱▱▱▱▱▱▱  1/5\n\n" +
 		"  1   ✓ devbox/old  gone\n" +
 		"  2 ▶ ☐ devbox/claims  blocked: which]0;pwned base branch?\n" +
@@ -96,7 +96,7 @@ func TestWorkerViews(t *testing.T) {
 
 	a, _ = workerApp(t, map[string]worker.Status{"claims": {State: "blocked", Message: long}})
 	f = a.Find("s1", "", "")
-	rows := render(a.gather(f, false), 50, false, nil).lines[3:8]
+	rows := render(a.gather(f, false), 50, nil).lines[3:8]
 	wantRows := "  2 ▶ ☐ devbox/claims  blocked: needs a decision,\n" +
 		"        and another, and another, and another, and\n" +
 		"        another, and another, and another, and\n" +
@@ -202,7 +202,7 @@ func TestTickedWorkerStatus(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			a, _ := workerApp(t, map[string]worker.Status{"old": tc.status})
 			f := a.Find("s1", "", "")
-			if got := ansi.Strip(render(a.gather(f, false), 0, false, nil).lines[2]); got != "  1   ✓ "+tc.want {
+			if got := ansi.Strip(render(a.gather(f, false), 0, nil).lines[2]); got != "  1   ✓ "+tc.want {
 				t.Errorf("row = %q, want %q", got, tc.want)
 			}
 			s := a.Data(f).Trail.Steps[0]
