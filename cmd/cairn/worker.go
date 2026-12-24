@@ -18,6 +18,7 @@ const workerUsage = `usage:
   cairn worker start <task> --brief <dir> --model <m> --effort <e> [--machine auto|<name>]
                      [--kind <agent>] [--repo <dir> [--clone <path>] [--branch <b> [--base <rev>]]]
   cairn worker read <task> [--machine <name>]
+  cairn worker open <task> [--machine <name>]
   cairn worker followup <task> <review-N.md> [--machine <name>]
   cairn worker reply <task> <text> [--machine <name>]
   cairn worker collect <task> <local-dir> [--machine <name>]
@@ -47,6 +48,7 @@ func dispatcher(app ui.App) (dispatch.Dispatcher, error) {
 			New:      host.RexNew,
 			Send:     host.RexSend,
 			Capture:  host.RexCapture,
+			Open:     host.RexOpen,
 			States: func(server string) (map[string]machine.Session, error) {
 				got, err := host.RexStates(server)
 				sessions := map[string]machine.Session{}
@@ -77,7 +79,7 @@ func workerCmd(app ui.App, args []string, session func() (string, error)) error 
 		}
 		return machine.Signal(args[0], args[1])
 	}
-	positional := map[string]int{"start": 1, "read": 1, "followup": 2, "reply": 2, "collect": 2, "clean": 1}[verb]
+	positional := map[string]int{"start": 1, "read": 1, "open": 1, "followup": 2, "reply": 2, "collect": 2, "clean": 1}[verb]
 	if positional == 0 || len(args) < positional {
 		return usage
 	}
@@ -143,6 +145,8 @@ func workerCmd(app ui.App, args []string, session func() (string, error)) error 
 		return d.Collect(on, task, args[1], os.Stdout)
 	case "clean":
 		return d.Clean(on, task, current, os.Stdout)
+	case "open":
+		return d.Open(on, task)
 	case "read":
 		screen, err := d.Read(on, task)
 		if err != nil {

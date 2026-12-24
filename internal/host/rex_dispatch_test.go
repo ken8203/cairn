@@ -110,3 +110,36 @@ func TestRexWorkerAgent(t *testing.T) {
 		}
 	}
 }
+
+func TestRexOpen(t *testing.T) {
+	app := func(id, label, transport string) string {
+		return `{"client_id":"` + id + `","connection_state":"connected","info":{"kind":"app","label":"` + label + `"},"principal":{"transport":"` + transport + `"}}`
+	}
+	dropped := strings.Replace(app("client:old", "me/mac", "tailscale"), `"connected"`, `"disconnected"`, 1)
+	cli := `{"client_id":"client:cli","connection_state":"connected","info":{"kind":"cli","label":"me/mac"},"principal":{"transport":"unix"}}`
+	phone := app("client:phone", "me/phone", "tailscale")
+	for _, tt := range []struct{ name, here, there, err string }{
+		{"the app of this machine", cli + "," + phone + "," + app("client:mac", "me/mac", "unix"), cli + "," + phone + "," + dropped + "," + app("client:mac-there", "me/mac", "tailscale"), ""},
+		{"two apps with its label", app("client:mac", "me/mac", "unix"), app("client:a", "me/mac", "tailscale") + "," + app("client:b", "me/mac", "tailscale"), "can't tell this machine's Rex app from others connected to devbox"},
+		{"no label", app("client:mac", "", "unix"), app("client:a", "", "tailscale"), "can't tell this machine's Rex app from others connected to devbox"},
+		{"no app here", cli + "," + phone, app("client:mac-there", "me/mac", "tailscale"), "the Rex app isn't running on this machine"},
+		{"the app isn't connected there", app("client:mac", "me/mac", "unix"), cli + "," + phone, "the Rex app isn't connected to devbox; add it to the app's Remote Hosts"},
+	} {
+		_, log := fakeCLIs(t, map[string]string{"rex": `case "$*" in
+"client ls --json") echo '{"clients":[` + tt.here + `]}' ;;
+"-S devbox client ls --json") echo '{"clients":[` + tt.there + `]}' ;;
+esac`})
+		err := RexOpen("devbox", "session:s1")
+		if tt.err != "" {
+			if err == nil || err.Error() != tt.err {
+				t.Errorf("%s: %v", tt.name, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", tt.name, err)
+		}
+		wantLog(t, log(), "rex client ls --json", "rex -S devbox client ls --json",
+			"rex -S devbox do -C client:mac-there session.select session_id=session:s1")
+	}
+}

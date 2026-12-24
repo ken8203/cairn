@@ -66,6 +66,7 @@ touches, and a worker started on another machine is a step on the trail that sta
                      [--kind <agent>] [--repo <dir> [--clone <path>] [--branch <b> [--base <rev>]]]
                              start an agent on a machine and add it to this session's trail
   cairn worker read <task>   the end of a worker's screen
+  cairn worker open <task>   show a worker's session in your Rex app
   cairn worker followup <task> <review-N.md>   have it address a review
   cairn worker reply <task> <text>             give it a new turn, such as an answer
   cairn worker collect <task> <local-dir>      copy its report home and fetch its branch
@@ -138,7 +139,7 @@ func newApp(home string) ui.App {
 	workers := func(name string, sessions []string) (map[string]worker.Status, error) {
 		return rexWorkers(servers.Of(name), sessions)
 	}
-	return ui.App{
+	app := ui.App{
 		Sessions:  session.Store{Dir: home, Trails: trails, Tab: host.Tab, Label: host.Label, Holds: host.Holds},
 		Cache:     github.Cache{Dir: filepath.Join(home, "cache"), TTL: ttl, Query: github.Query},
 		Workers:   worker.Cache{Dir: filepath.Join(home, "cache"), TTL: workerTTL, Query: workers},
@@ -151,6 +152,14 @@ func newApp(home string) ui.App {
 		},
 		WorkersRecord: machine.WorkersRecord,
 	}
+	app.OpenWorker = func(w trail.Worker) error {
+		d, err := dispatcher(app)
+		if err != nil {
+			return err
+		}
+		return d.Open(w.Host, w.Name)
+	}
+	return app
 }
 
 func run(app ui.App, args []string) error {

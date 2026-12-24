@@ -160,6 +160,10 @@ esac
 				return nil
 			},
 			Capture: func(server, session string) (string, error) { return f.screen, f.captureErr },
+			Open: func(server, session string) error {
+				f.calls = append(f.calls, "open "+server+" "+session)
+				return nil
+			},
 		},
 	}
 	return f
@@ -501,6 +505,21 @@ func TestRead(t *testing.T) {
 	f.screen = "short\n"
 	if got, err := f.Read("devbox", "fix"); err != nil || got != "short\n" {
 		t.Errorf("read = %q, %v", got, err)
+	}
+}
+
+func TestOpen(t *testing.T) {
+	f := newFixture(t, devbox)
+	if err := f.Open("devbox", "fix"); err == nil || err.Error() != "no worker fix on devbox" {
+		t.Errorf("open of a gone session: %v", err)
+	}
+	f.sessions = []string{"session:s1"}
+	if err := f.Open("devbox", "fix"); err != nil || !slices.Contains(f.calls, "open devbox-rex session:s1") {
+		t.Errorf("open = %v, calls %q", err, f.calls)
+	}
+	f.plain = true
+	if err := f.Open("laptop", "claims"); err != nil || !slices.Contains(f.calls, "open laptop session:s1") {
+		t.Errorf("open of an agent cairn didn't start, on a host not in config.toml = %v, calls %q", err, f.calls)
 	}
 }
 

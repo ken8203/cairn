@@ -462,6 +462,7 @@ its task, and a [worker step](#workers) on the trail.
 cairn worker start <task> --brief <dir> --model <m> --effort <e> [--machine auto|<name>]
                    [--kind <agent>] [--repo <dir> [--clone <path>] [--branch <b> [--base <rev>]]]
 cairn worker read <task> [--machine <name>]
+cairn worker open <task> [--machine <name>]
 cairn worker followup <task> <review-N.md> [--machine <name>]
 cairn worker reply <task> <text> [--machine <name>]
 cairn worker collect <task> <local-dir> [--machine <name>]
@@ -565,6 +566,10 @@ These, `collect` and `clean` find the task's machine on its worker step of the s
 own trail, an unticked one first; `--machine` names it instead.
 
 - `read` prints the last 120 lines of the worker's screen, also of one that has exited.
+- `open` switches the Rex app on this machine to the worker's session, as the
+  [panel](#panel)'s number keys do. The app must have the worker's machine among its Remote
+  Hosts. An app elsewhere, as on a phone, stays where it is; if another there has the same
+  label, nothing switches.
 - `followup` copies a file named `review-<n>.md` into the mailbox and submits `Read <path>
   and address it. Update REPORT.md, then signal again.`
 - `reply` submits your text, and notes `<task> answered: <its first line>`, up to 200
@@ -889,9 +894,13 @@ times out after 10 seconds, and a failure is one line on stderr with exit 1.
 
 The TUI panel opens on the cached PR and worker states and asks for the stale ones behind
 them, fits itself to its pane as it's resized, and refreshes every 60 seconds, or every 15
-while its trail has an unticked worker step. Its number keys tick a worker step as they do
-a text step, and close a question under `Needs you` as `cairn ask --done` does. A worker
-listed there has no key of its own; its step row has one.
+while its trail has an unticked worker step. A number key opens its row's PR in the
+browser, ticks or unticks its text step, closes its question under `Needs you` as
+`cairn ask --done` does, or shows its worker's session in the Rex app as
+[`cairn worker open`](#reading-and-answering) does. A worker under `Needs you` shows the
+number of its step row, so coming and going there it shifts no other row's. If opening fails, the
+last line says why until the next key. `x` and then a number ticks or unticks a worker step,
+or a text step; any other key cancels it.
 
 It also reports those workers on its own terminal, since nothing else of cairn's runs when
 their 5 minutes pass: one program status record, `blocked` with `app=cairn:id=workers`, of

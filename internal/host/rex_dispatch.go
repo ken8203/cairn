@@ -2,6 +2,7 @@ package host
 
 import (
 	json "encoding/json/v2"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -96,6 +97,66 @@ func RexSend(server, session, block, text string) error {
 func RexCapture(server, session string) (string, error) {
 	out, err := rexOn(server, "", "capture", "-s", session, "--trim", "--unwrap")
 	return string(out), err
+}
+
+type rexClient struct {
+	ID    string `json:"client_id"`
+	State string `json:"connection_state"`
+	Info  struct {
+		Kind  string `json:"kind"`
+		Label string `json:"label"`
+	} `json:"info"`
+	Principal struct {
+		Transport string `json:"transport"`
+	} `json:"principal"`
+}
+
+func rexApps(out []byte) ([]rexClient, error) {
+	var res struct {
+		Clients []rexClient `json:"clients"`
+	}
+	if err := json.Unmarshal(out, &res); err != nil {
+		return nil, fmt.Errorf("rex client ls: %w", err)
+	}
+	return slices.DeleteFunc(res.Clients, func(c rexClient) bool {
+		return c.Info.Kind != "app" || c.State != "connected"
+	}), nil
+}
+
+// RexOpen has this machine's Rex app show another server's session. The app is a client
+// of each server under another id, and other machines and phones may be clients there
+// too; its label, <user>/<machine>, is the same on all of them, but Rex lets two share one.
+func RexOpen(server, session string) error {
+	out, err := cli("", rexBin(), "client", "ls", "--json")
+	if err != nil {
+		return err
+	}
+	here, err := rexApps([]byte(out))
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(here, func(c rexClient) bool { return c.Principal.Transport == "unix" })
+	if i < 0 {
+		return errors.New("the Rex app isn't running on this machine")
+	}
+	there, err := rexOn(server, "", "client", "ls", "--json")
+	if err != nil {
+		return err
+	}
+	apps, err := rexApps(there)
+	if err != nil {
+		return err
+	}
+	label := here[i].Info.Label
+	apps = slices.DeleteFunc(apps, func(c rexClient) bool { return c.Info.Label != label })
+	switch {
+	case label == "" || len(apps) > 1:
+		return fmt.Errorf("can't tell this machine's Rex app from others connected to %s", server)
+	case len(apps) == 0:
+		return fmt.Errorf("the Rex app isn't connected to %s; add it to the app's Remote Hosts", server)
+	}
+	_, err = rexOn(server, "", "do", "-C", apps[0].ID, "session.select", "session_id="+session)
+	return err
 }
 
 // RexWorkerAgent finds the agent of the worker in the session labelled name: the focused

@@ -564,7 +564,7 @@ function renderPanel(t) {
     `<div class="p-row"><span class="dim">         1 older  n show</span></div>`,
   ].join("");
 
-  const foot = `<div class="p-foot"><div class="dim">~/acme/api · 14:33</div><div class="faint">1-9 open/tick · d done · n notes · e edit · r refresh · q close</div></div>`;
+  const foot = `<div class="p-foot"><div class="dim">~/acme/api · 14:33</div><div class="faint">1-9 open · x tick · d done · n notes · e edit · r refresh · q close</div></div>`;
   document.getElementById("panel-title").textContent = `›_ cairn · checkout-v2 ${d}/${n}`;
   document.getElementById("panel-body").innerHTML = html + foot;
 
@@ -784,7 +784,7 @@ function setT(t) {
   mon.style.transform = `translateY(${((1 - monU) * 12).toFixed(2)}px)`;
   if (t >= T.panelOpen - 0.1) renderPanel(t);
 
-  const keyEvents = [[T.panelKey, "⌃ ⌘ P", 0.65], [T.tick6 - 0.06, "5", 0.35], [T.tick7 - 0.06, "6", 0.35]];
+  const keyEvents = [[T.panelKey, "⌃ ⌘ P", 0.65], [T.tick6 - 0.06, "x 5", 0.35], [T.tick7 - 0.06, "x 6", 0.35]];
   const ke = keyEvents.filter(([at]) => t >= at).pop();
   const kw = document.getElementById("key-wrap");
   if (ke) {

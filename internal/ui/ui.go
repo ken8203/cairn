@@ -61,6 +61,8 @@ type App struct {
 	Dir       func(pane string) string
 	Spawn     func(args ...string) error
 	NamePanel func(what string)
+	// OpenWorker shows a worker's session in the user's Rex app.
+	OpenWorker func(w trail.Worker) error
 	// ClearMarks takes a trail's closed questions off the terminals that asked them.
 	ClearMarks func(trail string) error
 	// WorkersRecord is what the panel tells its terminal, given blockedWorkers.
@@ -291,14 +293,24 @@ func bold(s string) string { return "\x1b[1m" + s + "\x1b[0m" }
 type view struct {
 	lines   []string
 	targets []target
+	// workerKeys is each worker step's number, which its row under Needs you shows too, so
+	// a worker that joins or leaves that list shifts no other row's.
+	workerKeys map[trail.StepID]string
 }
 
-// target is what a row's digit key acts on: an openPR, a tickStep or a closeQuestion.
+// target is what a row's digit key acts on: an openPR, an openWorker, a tickStep or a
+// closeQuestion.
 type target any
 
 type openPR struct{ url string }
 
 type closeQuestion struct{ text string }
+
+// openWorker's step is ticked by its digit only after x.
+type openWorker struct {
+	worker trail.Worker
+	tick   tickStep
+}
 
 type tickStep struct {
 	id     trail.StepID
@@ -424,8 +436,10 @@ func (a App) readOwners(b *board) {
 	}
 }
 
-func (v *view) key() string {
-	s := fmt.Sprintf("%2d", len(v.targets))
+func (v *view) key() string { return rowKey(len(v.targets)) }
+
+func rowKey(n int) string {
+	s := fmt.Sprintf("%2d", n)
 	return s[len(s)-2:]
 }
 
@@ -478,7 +492,7 @@ func repoOf(url string) string {
 
 // render lays the trail out in its own order, or as the panel arranged it.
 func render(b *board, width int, arranged *arrangement) *view {
-	v := &view{}
+	v := &view{workerKeys: map[trail.StepID]string{}}
 	var untracked []string
 
 	if b.name != "" {
@@ -504,8 +518,11 @@ func render(b *board, width int, arranged *arrangement) *view {
 		}
 		v.lines = append(v.lines, "")
 		now := time.Now()
-		if needs := b.needs(now); len(needs) > 0 {
-			v.needLines(needs, now, width, arranged != nil)
+		needs, needsAt := b.needs(now), len(v.lines)
+		if arranged != nil {
+			for _, q := range b.questions {
+				v.targets = append(v.targets, closeQuestion{q.Text})
+			}
 		}
 		row := func(i int) {
 			s := b.steps[i]
@@ -514,7 +531,13 @@ func render(b *board, width int, arranged *arrangement) *view {
 				marker = "\x1b[1;36m▶\x1b[0m"
 			}
 			if s.Kind != trail.PRStep {
-				v.targets = append(v.targets, tickStep{s.ID(), !s.Ticked})
+				tick := tickStep{s.ID(), !s.Ticked}
+				if s.Kind == trail.WorkerStep {
+					v.targets = append(v.targets, openWorker{s.Worker, tick})
+					v.workerKeys[s.ID()] = v.key()
+				} else {
+					v.targets = append(v.targets, tick)
+				}
 				v.stepLines(s, marker, width)
 				return
 			}
@@ -539,11 +562,15 @@ func render(b *board, width int, arranged *arrangement) *view {
 			for i := range b.steps {
 				row(i)
 			}
+			clear(v.workerKeys)
 		} else {
 			v.groupLines(b, arranged, row)
 			if !arranged.allNotes {
 				notes, older = latestNote(notes)
 			}
+		}
+		if len(needs) > 0 {
+			v.lines = slices.Insert(v.lines, needsAt, v.needLines(needs, now, width, arranged != nil)...)
 		}
 
 		if len(notes) > 0 {

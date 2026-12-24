@@ -24,6 +24,7 @@ type need struct {
 	text   string
 	since  time.Time
 	worker trail.Worker
+	step   trail.StepID
 	auth   bool
 }
 
@@ -41,7 +42,7 @@ func (b *board) needs(now time.Time) []need {
 		if s.Followed() && waitsOnUser(s.status, now) {
 			out = append(out, need{
 				kind: needWorker, text: trail.StripControl(s.status.Message), since: s.status.Since,
-				worker: s.Worker, auth: s.status.Kind == kindAuth,
+				worker: s.Worker, step: s.ID(), auth: s.status.Kind == kindAuth,
 			})
 		}
 	}
@@ -57,21 +58,22 @@ func (n need) line() string {
 
 func urgent(s string) string { return "\x1b[" + workerColor["blocked"] + "m" + s + "\x1b[0m" }
 
-func (v *view) needLines(needs []need, now time.Time, width int, keys bool) {
-	v.lines = append(v.lines, urgent(fmt.Sprintf("Needs you (%d)", len(needs))))
-	for _, n := range needs {
+func (v *view) needLines(needs []need, now time.Time, width int, keys bool) []string {
+	lines := []string{urgent(fmt.Sprintf("Needs you (%d)", len(needs)))}
+	for i, n := range needs {
 		key, waited := "  ", ""
-		if keys && n.kind == needQuestion {
-			v.targets = append(v.targets, closeQuestion{n.text})
-			key = v.key()
+		if n.kind == needWorker {
+			key = cmp.Or(v.workerKeys[n.step], key)
+		} else if keys {
+			key = rowKey(i + 1)
 		}
 		if !n.since.IsZero() {
 			waited = age(now.Sub(n.since))
 		}
 		head := " " + dim(key) + " " + dim(fmt.Sprintf("%4s", waited)) + "  "
-		v.lines = append(v.lines, hang(head, linkPRs(n.line()), width, urgent)...)
+		lines = append(lines, hang(head, linkPRs(n.line()), width, urgent)...)
 	}
-	v.lines = append(v.lines, "")
+	return append(lines, "")
 }
 
 // blockedWorkers is what the panel's own terminal reports: a program status kind and a

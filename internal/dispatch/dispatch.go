@@ -52,6 +52,8 @@ type Rex struct {
 	Agent   func(server, session string) (Agent, bool, error)
 	Send    func(server, session, block, text string) error
 	Capture func(server, session string) (string, error)
+	// Open shows a session, by id, in the user's Rex app.
+	Open func(server, session string) error
 }
 
 // Agent is a worker's terminal. PID is 0 once its program has ended.
@@ -183,6 +185,23 @@ func (d Dispatcher) Read(host, task string) (string, error) {
 	}
 	lines := strings.Split(strings.TrimRight(screen, "\n"), "\n")
 	return strings.Join(lines[max(0, len(lines)-readLines):], "\n") + "\n", nil
+}
+
+func (d Dispatcher) Open(host, task string) error {
+	// A worker step may follow an agent cairn didn't start, on a server config.toml doesn't
+	// name, so this needs neither.
+	server := d.Servers.Of(host)
+	ids, err := d.Rex.Workers(server, task)
+	if err == nil && len(ids) == 0 {
+		ids, err = d.Rex.Sessions(server, task)
+	}
+	if err != nil {
+		return err
+	}
+	if len(ids) == 0 {
+		return noWorker(task, host)
+	}
+	return d.Rex.Open(server, ids[0])
 }
 
 func (d Dispatcher) Followup(host, task, file string) (string, error) {

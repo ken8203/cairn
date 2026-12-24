@@ -2,6 +2,8 @@ package ui
 
 import (
 	json "encoding/json/v2"
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -148,5 +150,56 @@ func TestPanelClearsReport(t *testing.T) {
 	}
 	if m.report() != nil {
 		t.Error("cleared twice")
+	}
+}
+
+func TestPanelWorkerKeys(t *testing.T) {
+	a := needsApp(t)
+	var opened []trail.Worker
+	var failure error
+	a.OpenWorker = func(w trail.Worker) error { opened = append(opened, w); return failure }
+	m := &panel{app: a, target: "p1", v: &view{}}
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 30})
+	m.Update(m.refresh(false)())
+	footer := func() string { l := lines(m); return ansi.Strip(l[len(l)-1]) }
+	claims := trail.Worker{Host: "devbox", Name: "claims"}
+
+	if c := plain(lines(m)); !strings.Contains(c, "  3  12m  devbox/claims") || !strings.Contains(c, "  3 ▶ ☐ devbox/claims") || !strings.Contains(c, "  4   ☐ release") {
+		t.Fatalf("rows:\n%s", c)
+	}
+	cmd := press(m, "3")
+	if footer() != "opening devbox/claims…" {
+		t.Errorf("footer while it opens: %q", footer())
+	}
+	m.Update(cmd())
+	if !slices.Equal(opened, []trail.Worker{claims}) || footer() != keysHelp {
+		t.Errorf("opened %v, footer %q", opened, footer())
+	}
+	failure = errors.New("no worker claims on devbox")
+	m.Update(press(m, "3")())
+	if footer() != failure.Error() {
+		t.Errorf("footer = %q", footer())
+	}
+
+	press(m, "x")
+	if footer() != tickHelp {
+		t.Errorf("footer after x = %q", footer())
+	}
+	if cmd := press(m, "1"); cmd != nil || len(a.Sessions.Trails.Read("t").Questions) != 2 {
+		t.Error("x then a question's key closed it")
+	}
+	press(m, "x")
+	press(m, "j")
+	press(m, "3")
+	if strings.Contains(readTrail(t, a, "t"), "[x]") {
+		t.Error("a key after x and another one ticked")
+	}
+	press(m, "x")
+	press(m, "3")
+	if !strings.Contains(readTrail(t, a, "t"), "- [x] worker devbox/claims\n") {
+		t.Errorf("x 3 did not tick the worker:\n%s", readTrail(t, a, "t"))
+	}
+	if c := plain(lines(m)); !strings.Contains(c, "Needs you (2)") || !strings.Contains(c, "  3   ✓ devbox/claims") || !strings.Contains(c, "  4 ▶ ☐ release") {
+		t.Errorf("rows shifted as the worker left Needs you:\n%s", c)
 	}
 }
