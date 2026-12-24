@@ -198,7 +198,7 @@ const panelPrefix = panelTitle + " · "
 
 const cliTimeout = 10 * time.Second
 
-func Panel(cairn, key, dir, trail string, close bool) error {
+func Panel(cairn, home, key, dir, trail string, close bool) error {
 	if key == "" {
 		if h, _ := current(); h.panel == nil {
 			return ErrNoPanel
@@ -211,10 +211,10 @@ func Panel(cairn, key, dir, trail string, close bool) error {
 	if h.panel == nil {
 		return ErrNoPanel
 	}
-	return h.panel(body, watch{cairn, key, dir, trail}, close)
+	return h.panel(body, watch{cairn, home, key, dir, trail}, close)
 }
 
-type watch struct{ cairn, key, dir, trail string }
+type watch struct{ cairn, home, key, dir, trail string }
 
 func (w watch) label() string {
 	if w.trail == "" {

@@ -51,17 +51,17 @@ func TestRexPanel(t *testing.T) {
 	clearEnv(t)
 	t.Setenv("REX_BLOCK", "block:b1")
 	dir, log := fakeCLIs(t, map[string]string{"rex": "cat > stdin"})
-	if err := Panel(cairn, "", "", "", true); err != nil {
+	if err := Panel(cairn, "/h", "", "", "", true); err != nil {
 		t.Fatal(err)
 	}
 	wantLog(t, log(), "rex do - -b block:b1")
-	want := rexPanelLua + `return toggle(rex.json.decode([==[{"block":"block:b1","command":["/opt/my bin/cairn","watch","rex-b1"],"close":true,"name":"cairn","label":"cairn","prefix":"cairn · "}]==]))` + "\n"
+	want := rexPanelLua + `return toggle(rex.json.decode([==[{"block":"block:b1","command":["/opt/my bin/cairn","watch","rex-b1"],"close":true,"name":"cairn","label":"cairn","prefix":"cairn · ","mode_file":"/h/rex-panel"}]==]))` + "\n"
 	if b, _ := os.ReadFile(filepath.Join(dir, "stdin")); string(b) != want {
 		t.Errorf("rex read %q", b)
 	}
 
 	dir, _ = fakeCLIs(t, map[string]string{"rex": "cat > stdin"})
-	if err := Panel(cairn, "", "/w/my repo", "checkout-v2", false); err != nil {
+	if err := Panel(cairn, "/h", "", "/w/my repo", "checkout-v2", false); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "stdin")); !strings.Contains(string(b), `"command":["/opt/my bin/cairn","watch","rex-b1","--dir","/w/my repo"],"close":false,"name":"cairn · checkout-v2"`) {
@@ -89,21 +89,21 @@ func TestRexNamePanel(t *testing.T) {
 func TestRexPanelLua(t *testing.T) {
 	clearEnv(t)
 	t.Setenv("REX_BLOCK", "block:b1")
-	got, err := RexPanelLua(cairn, "", "", "", false)
+	got, err := RexPanelLua(cairn, "/h", "", "", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(got, rexPanelLua) || !strings.Contains(got, `"block":"block:b1"`) {
 		t.Errorf("RexPanelLua = %q", got)
 	}
-	if got2, _ := RexPanelLua(cairn, "rex-b1", "", "", false); got2 != got {
+	if got2, _ := RexPanelLua(cairn, "/h", "rex-b1", "", "", false); got2 != got {
 		t.Errorf("RexPanelLua for the named block = %q, want %q", got2, got)
 	}
-	if _, err := RexPanelLua(cairn, "hc-t3."+hcScope, "", "", false); err == nil {
+	if _, err := RexPanelLua(cairn, "/h", "hc-t3."+hcScope, "", "", false); err == nil {
 		t.Error("RexPanelLua for a Herdr.app terminal succeeded")
 	}
 	clearEnv(t)
-	if _, err := RexPanelLua(cairn, "", "", "", false); err == nil {
+	if _, err := RexPanelLua(cairn, "/h", "", "", "", false); err == nil {
 		t.Error("RexPanelLua outside Rex succeeded")
 	}
 }

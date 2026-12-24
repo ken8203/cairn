@@ -78,7 +78,7 @@ touches, and a worker started on another machine is a step on the trail that sta
   cairn edit [name]          open a trail in $EDITOR
   cairn watch [pane] [--dir <path>]   keep a pane's view on screen (the panel)
   cairn panel [--close] [pane]   show or hide a pane's panel in the terminal it runs in
-                            Rex: a sidebar layer, minimized and restored by each toggle
+                            Rex: a sidebar, floating or docked as you last left it
                             Herdr.app: fixes selected terminal until closed; Cairn button toggles saved mode; first open creates Dock + toolbar (Esc/q close, r refresh when focused)
   cairn panel --lua [block]  print Rex's toggle as Lua, for an init.lua action
   cairn statusline           Claude Code statusline segment
@@ -363,7 +363,7 @@ func run(app ui.App, args []string) error {
 		if slices.Contains(args[1:], "--lua") {
 			// An init.lua action runs this in Rex's own folder, which names no trail.
 			pane := cmp.Or(target, host.Pane())
-			lua, err := host.RexPanelLua(self, pane, "", app.PanelTrail(pane, ""), closeOnly)
+			lua, err := host.RexPanelLua(self, sessions.Dir, pane, "", app.PanelTrail(pane, ""), closeOnly)
 			if err != nil {
 				return err
 			}
@@ -375,7 +375,7 @@ func run(app ui.App, args []string) error {
 				return err
 			}
 		}
-		err = host.Panel(self, target, wd, app.PanelTrail(cmp.Or(target, host.Pane()), wd), closeOnly)
+		err = host.Panel(self, sessions.Dir, target, wd, app.PanelTrail(cmp.Or(target, host.Pane()), wd), closeOnly)
 		if errors.Is(err, host.ErrNoPanel) {
 			fmt.Println("cairn panel:", err)
 			return nil

@@ -166,7 +166,7 @@ bind it to a key to toggle it yourself.
 `cairn watch` in a split.
 
 <details>
-<summary><b>Rex</b>: a floating sidebar over the window, minimized when toggled off</summary>
+<summary><b>Rex</b>: a sidebar on the right, floating or docked</summary>
 
 Add an action to `init.lua`:
 
@@ -178,6 +178,9 @@ rex.action{ name = "cairn", title = "Toggle cairn", run = function(ctx)
 end }
 rex.bind("ctrl+cmd+p", "cairn")
 ```
+
+It opens floating. Dock it beside your panes, or float it again, with Rex's own Float Pane
+(<kbd>opt</kbd>+<kbd>cmd</kbd>+<kbd>enter</kbd>); it opens the same way next time.
 
 </details>
 

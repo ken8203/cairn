@@ -108,7 +108,7 @@ func rexLabel(session string) string {
 // RexPanelLua is a Lua chunk that toggles the panel of the Rex block a key names, for an
 // init.lua action to run itself with loadstring. Run that way it needs no rex CLI, which
 // the bare environment Rex gives an action's programs can't find.
-func RexPanelLua(cairn, key, dir, trail string, close bool) (string, error) {
+func RexPanelLua(cairn, home, key, dir, trail string, close bool) (string, error) {
 	if key == "" {
 		key = Pane()
 	}
@@ -116,7 +116,7 @@ func RexPanelLua(cairn, key, dir, trail string, close bool) (string, error) {
 	if h.name != rex.name || block == "" {
 		return "", fmt.Errorf("--lua needs a Rex block, not %q", key)
 	}
-	return rexScript(block, watch{cairn, key, dir, trail}, close)
+	return rexScript(block, watch{cairn, home, key, dir, trail}, close)
 }
 
 func rexRename(block, label string) {
@@ -152,13 +152,14 @@ func rexPanel(id string, w watch, close bool) error {
 
 func rexScript(id string, w watch, close bool) (string, error) {
 	args, err := json.Marshal(struct {
-		Block   string   `json:"block"`
-		Command []string `json:"command"`
-		Close   bool     `json:"close"`
-		Name    string   `json:"name"`
-		Label   string   `json:"label"`
-		Prefix  string   `json:"prefix"`
-	}{"block:" + id, w.argv(), close, w.label(), panelTitle, panelPrefix})
+		Block    string   `json:"block"`
+		Command  []string `json:"command"`
+		Close    bool     `json:"close"`
+		Name     string   `json:"name"`
+		Label    string   `json:"label"`
+		Prefix   string   `json:"prefix"`
+		ModeFile string   `json:"mode_file"`
+	}{"block:" + id, w.argv(), close, w.label(), panelTitle, panelPrefix, filepath.Join(w.home, "rex-panel")})
 	if err != nil {
 		return "", err
 	}
