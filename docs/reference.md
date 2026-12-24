@@ -137,6 +137,20 @@ ties a mark to the program in front when it was made, so one an agent makes stay
 one you make by hand in a shell may go as soon as `cairn ask` or the shell's next program
 ends.
 
+### What needs you
+
+The views, except the native [Herdr.app panel](#herdrapp-panel), list first, under `Needs you (<n>)`, what waits on the user:
+
+| Item | When |
+| --- | --- |
+| an open question | at once |
+| an unticked [worker](#workers) `blocked` with kind `auth` | at once |
+| an unticked worker `blocked` with another kind, or none | once its report is 5 minutes old; until then it is its coordinator's to answer |
+
+A worker that failed, ended or stalled, and failing CI, are the coordinator's too and are
+not listed. Each row has how long it has waited, `<host>/<name>` for a worker, which keeps
+its step row as well, and the text, wrapped and in bold yellow.
+
 ## Workers
 
 A worker step follows an agent working somewhere else, in the Rex session labelled
@@ -872,7 +886,13 @@ times out after 10 seconds, and a failure is one line on stderr with exit 1.
 The TUI panel opens on the cached PR and worker states and asks for the stale ones behind
 them, fits itself to its pane as it's resized, and refreshes every 60 seconds, or every 15
 while its trail has an unticked worker step. Its number keys tick a worker step as they do
-a text step.
+a text step, and close a question under `Needs you` as `cairn ask --done` does. A worker
+listed there has no key of its own; its step row has one.
+
+It also reports those workers on its own terminal, since nothing else of cairn's runs when
+their 5 minutes pass: one program status record, `blocked` with `app=cairn:id=workers`, of
+kind `auth` if any of them is, else `question`, with the first one's message and how many
+more there are. It is cleared when none is left and when the panel quits.
 
 It heads the trail with a progress bar, and folds steps finished before it showed them
 into one `✓ <n> done` line, which `d` expands and folds again. A step that finishes while
@@ -1002,6 +1022,12 @@ the pane to the session last run there, then the folder.
     "name": "checkout-v2",
     "done": 1,
     "total": 4,
+    "needs_you": [
+      {"kind": "question", "text": "may I merge acme/api#121?",
+       "since": "2026-11-03T10:00:00+08:00"},
+      {"kind": "worker", "text": "which base branch?", "since": "2026-11-03T10:00:00.5Z",
+       "host": "devbox", "name": "checkout-ios"}
+    ],
     "steps": [
       {"n": 1, "kind": "pr", "done": true, "ref": "acme/api#120",
        "url": "https://github.com/acme/api/pull/120", "title": "Add the checkout API",
@@ -1026,6 +1052,9 @@ the pane to the session last run there, then the folder.
 
 - `trail` is `null` for a session without one. `done` counts finished steps; `n` is the
   row number `cairn done`, `untick` and `link` take.
+- `needs_you` is [what waits on the user](#what-needs-you), `[]` when nothing does. `kind`
+  is `question` or `worker`, and only a worker has `host` and `name`; a field without a
+  value is left out.
 - `via` is how the trail was found: `session` (its own), `pane` (the session the pane
   last ran) or `dir` (the folder, `--dir` or the cwd; see [Folders](#folders)). It is
   left out when `trail` is `null`.
@@ -1055,7 +1084,8 @@ Fields may be added; existing ones keep their meaning.
 ## Statusline
 
 `cairn statusline` prints the session's trail, its progress and next step (or, without a
-trail, the open PRs the session touched); a [worker](#workers) as the next step comes with
+trail, the open PRs the session touched), with `⚠ <n>` after the progress while `n` things
+[need you](#what-needs-you); a [worker](#workers) as the next step comes with
 its status. It answers from the cache at once and refreshes stale PRs and workers in the
 background, one refresh per session at a time. Run without the agent's
 session id, it follows the pane to the session last run there, as the panel does; without

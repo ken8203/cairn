@@ -15,6 +15,7 @@ var rexWorkersLua string
 type WorkerStatus struct {
 	State   string
 	Message string
+	Kind    string
 	Since   time.Time
 	// Reports are the records of the session's running programs, and the done and error
 	// ones OSC 7501 keeps past a program's end, the most pressing first.
@@ -204,7 +205,7 @@ func (s rexSession) status() WorkerStatus {
 		if rexRank[r.State] > 0 {
 			st.State = r.State
 		}
-		st.Message, st.Since = r.Message, r.Since
+		st.Message, st.Kind, st.Since = r.Message, r.Kind, r.Since
 	}
 	return st
 }

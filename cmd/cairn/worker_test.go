@@ -59,11 +59,17 @@ echo '{"sessions":{"probe":{"blocks":[{"running":true,"records":[{"app":"delegat
 	if got := run("--json"); !strings.Contains(got, want) {
 		t.Errorf("--json = %s", got)
 	}
+	if got := run("--json"); !strings.Contains(got, `"needs_you":[{"kind":"worker","text":"hi","since":"2026-12-01T10:30:00.5Z","host":"devbox","name":"probe"}]`) {
+		t.Errorf("needs_you: %s", got)
+	}
+	if b, _ := os.ReadFile(cache); !strings.Contains(string(b), `"kind":"question"`) {
+		t.Errorf("cached %s", b)
+	}
 	if got := run("statusline"); !strings.Contains(got, "devbox/probe  \x1b[1;33mblocked: hi") {
 		t.Errorf("statusline = %q", got)
 	}
 	run("done", "1")
-	if got := run("--json"); !strings.Contains(got, `"done":1,"total":1,"steps":[{"n":1,"kind":"worker","text":"devbox/probe","done":true,"host":"devbox","name":"probe"}`) {
+	if got := run("--json"); !strings.Contains(got, `"done":1,"total":1,"needs_you":[],"steps":[{"n":1,"kind":"worker","text":"devbox/probe","done":true,"host":"devbox","name":"probe"}`) {
 		t.Errorf("ticked: %s", got)
 	}
 	calls := readURLs(log)

@@ -6,6 +6,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -28,6 +29,8 @@ type panel struct {
 	all           bool
 	listed        map[string]bool
 	named         string
+	reported      string
+	clearing      sync.WaitGroup
 	gen           int
 	err           error
 }
@@ -46,6 +49,10 @@ func (a App) Watch(pane, dir string) error {
 	m := &panel{app: a, target: pane, dir: dir, title: trail.StripControl(a.Title(pane)), v: &view{}}
 	_, err := tea.NewProgram(m).Run()
 	fmt.Print(altScrollOff)
+	if m.reported != "" {
+		fmt.Print(a.WorkersRecord("", ""))
+	}
+	m.clearing.Wait()
 	return cmp.Or(err, m.err)
 }
 
@@ -96,7 +103,7 @@ func (m *panel) layout() {
 		if !m.all {
 			fold = func(s step) bool { return s.done() && !m.listed[s.Value] }
 		}
-		m.v = render(m.b, m.width, fold)
+		m.v = render(m.b, m.width, true, fold)
 	}
 	m.scroll(0)
 }
@@ -127,13 +134,14 @@ func (m *panel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.gen == m.gen {
 			m.b, m.clock = msg.b, time.Now().Format("15:04")
 			m.layout()
-			return m, tea.Batch(m.name(), tea.Tick(m.interval(), func(time.Time) tea.Msg { return tickMsg{msg.gen} }))
+			return m, tea.Batch(m.name(), m.report(), tea.Tick(m.interval(), func(time.Time) tea.Msg { return tickMsg{msg.gen} }))
 		}
 	case tickMsg:
 		if msg.gen == m.gen {
 			return m, m.refresh(false)
 		}
 	case editedMsg:
+		m.clearMarks()
 		return m, m.refresh(false)
 	case tea.KeyPressMsg:
 		return m, m.key(msg.String())
@@ -173,11 +181,20 @@ func (m *panel) key(k string) tea.Cmd {
 				browser.New("", io.Discard, io.Discard).Browse(picked.url)
 				return nil
 			}
+		case closeQuestion:
+			_, err := m.app.Sessions.Trails.AnsweredWhole(m.b.name, picked.text)
+			m.clearMarks()
+			return m.edited(err)
 		case tickStep:
 			return m.edited(m.app.Sessions.Trails.SetStep(m.b.name, picked.id, picked.ticked))
 		}
 	}
 	return nil
+}
+
+func (m *panel) clearMarks() {
+	name := m.b.name
+	m.clearing.Go(func() { m.app.ClearMarks(name) })
 }
 
 // edited shows the trail as a key just left it, ahead of the refresh.
@@ -186,7 +203,7 @@ func (m *panel) edited(err error) tea.Cmd {
 		m.err = err
 		return tea.Quit
 	}
-	m.b.steps, m.b.notes = m.app.loadSteps(m.b.name)
+	m.app.loadTrail(m.b)
 	m.app.read(m.b)
 	m.layout()
 	return m.refresh(false)
@@ -225,4 +242,21 @@ func (m *panel) name() tea.Cmd {
 		name(what)
 		return nil
 	}
+}
+
+// report tells the panel's own terminal which workers need the user: they start to only
+// by time passing, when no other cairn runs.
+func (m *panel) report() tea.Cmd {
+	if m.app.WorkersRecord == nil {
+		return nil
+	}
+	var record string
+	if kind, message := blockedWorkers(m.b.needs(time.Now())); kind != "" {
+		record = m.app.WorkersRecord(kind, message)
+	}
+	if record == m.reported {
+		return nil
+	}
+	m.reported = record
+	return tea.Raw(cmp.Or(record, m.app.WorkersRecord("", "")))
 }

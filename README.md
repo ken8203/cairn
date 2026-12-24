@@ -104,6 +104,11 @@ also take part of a text step; `link` wants the whole text, on one row
 ([how names match](docs/reference.md#trails)). A trail's name starts with a letter or digit
 and uses letters, digits, `.`, `_` and `-`.
 
+When an agent needs a decision only you can make, such as whether to merge, it runs
+`cairn ask`. The question heads the trail under **Needs you**, beside workers
+that have waited on an answer too long, and its terminal tab is marked as blocked
+([asking the user](docs/reference.md#asking-the-user)).
+
 `cairn --help` lists every command.
 
 ## Workers
@@ -220,7 +225,7 @@ Inside the TUI panel (the native Herdr.app floating panel uses clickable PR link
 
 | Key | Action |
 | --- | --- |
-| <kbd>1</kbd>–<kbd>9</kbd> | open that row's PR in the browser gh uses, or tick that step |
+| <kbd>1</kbd>–<kbd>9</kbd> | open that row's PR in the browser gh uses, tick that step, or close that question |
 | <kbd>d</kbd> | list finished steps, or fold them into one line again |
 | <kbd>e</kbd> | edit the trail in `$EDITOR` |
 | <kbd>r</kbd> | refresh from GitHub now |

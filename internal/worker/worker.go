@@ -18,6 +18,7 @@ const Unknown = "unknown"
 type Status struct {
 	State   string    `json:"state"`
 	Message string    `json:"message,omitempty"`
+	Kind    string    `json:"kind,omitempty"`
 	Since   time.Time `json:"since,omitzero"`
 	Reports []Report  `json:"-"`
 }

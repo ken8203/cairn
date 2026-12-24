@@ -163,7 +163,7 @@ func TestRexWorkerReports(t *testing.T) {
 			t.Errorf("%s: %+v", name, got[name].Reports)
 		}
 	}
-	if w := got["w"]; w.State != "blocked" || w.Message != "run it?" {
+	if w := got["w"]; w.State != "blocked" || w.Message != "run it?" || w.Kind != "permission" {
 		t.Errorf("w: %+v", w)
 	}
 	if over := got["over"]; over.State != "exited" || over.Message != "" || !over.Since.IsZero() {

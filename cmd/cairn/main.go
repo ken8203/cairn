@@ -149,6 +149,7 @@ func newApp(home string) ui.App {
 		ClearMarks: func(name string) error {
 			return asks(home).Clear(name, func() []trail.Question { return trails.Read(name).Questions })
 		},
+		WorkersRecord: machine.WorkersRecord,
 	}
 }
 
@@ -736,7 +737,7 @@ func rexWorkers(server string, names []string) (map[string]worker.Status, error)
 	}
 	out := map[string]worker.Status{}
 	for name, s := range got {
-		st := worker.Status{State: s.State, Message: s.Message, Since: s.Since}
+		st := worker.Status{State: s.State, Message: s.Message, Kind: s.Kind, Since: s.Since}
 		for _, r := range s.Reports {
 			st.Reports = append(st.Reports, worker.Report(r))
 		}
