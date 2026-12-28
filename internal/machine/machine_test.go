@@ -49,7 +49,7 @@ func noAgents(string) (int, int, error) { return 0, 0, nil }
 
 func resolve(c Config, agents func(string) (int, int, error)) []Machine {
 	ms := c.List()
-	Probe(ms, agents)
+	Probe(ms, true, agents)
 	return ms
 }
 
@@ -255,7 +255,7 @@ list = """echo '[{"name":"given","state":"running","load":{"cpus":8,"load1":2.1,
 		"newer":    {"version"},
 		"older":    {"version"},
 		"old":      {"version"},
-		"given":    nil,
+		"given":    {"version"},
 	} {
 		if !slices.Equal(asked[name], want) {
 			t.Errorf("%s was asked %q, want %q", name, asked[name], want)
@@ -274,6 +274,7 @@ func TestVersions(t *testing.T) {
 		"older load":    load,
 		"ahead version": `echo '{"protocol":5,"version":"2.0.0"}'`,
 		"away version":  `exit 255`,
+		"given version": `echo '{"protocol":4,"version":"1.1.0"}'`,
 	})
 	c := config(t, `
 [[machines]]
@@ -307,14 +308,14 @@ list = """echo '[{"name":"given","state":"running","load":{"cpus":1,"load1":0,"m
 		"older": {"", false},
 		"ahead": {"2.0.0", true},
 		"away":  {"", false},
-		"given": {"", false},
+		"given": {"1.1.0", true},
 	} {
 		if m := named(t, ms, name); m.Version != want.version || m.VersionDiffers != want.differs {
 			t.Errorf("%s: version %q, differs %t", name, m.Version, m.VersionDiffers)
 		}
 	}
-	// Learning the version takes no call of its own.
-	if got := len(log()); got != 8 {
+	// Only a machine whose pool gave its load is asked for the version alone.
+	if got := len(log()); got != 9 {
 		t.Errorf("ran ssh %d times: %q", got, log())
 	}
 }

@@ -408,8 +408,8 @@ Every `[[machines]]` entry counts as `running`. cairn asks all the running machi
 `load` prints `{"os","cpus","load1","mem_used","mem_total"}`. cairn asks for the version
 first. When the machine's protocol is older it reports `upgrade cairn on <machine>`, and
 when it is newer, `upgrade cairn here`. A field added to an answer leaves the protocol as
-it is. The listing takes the machine's cairn version from the answer it asks for before
-load, so a machine whose pool gave its load isn't asked and its version is unknown. The ops
+it is. The listing takes the machine's cairn version from that answer, and asks a machine whose
+pool gave its load for it alone. The ops
 [`cairn worker`](#dispatching-workers) uses, `prepare`, `mailbox`, `put`, `clear`, `has`,
 `collect` and `clean`, those of [`cairn prune`](#pruning), `scan` and `prune`, and
 [setup](#setting-up-a-machine)'s `survey`, `pack`, `unpack`, `clone`, `trust` and `tools`,
@@ -430,7 +430,7 @@ devbox: runs cairn 0.1.0, this cairn 0.2.0
 
 `REX` is `ok`, or `down` when a running machine's server doesn't answer. `MEMORY` is used
 and total in GiB. `VERSION` is what `cairn version` prints on the machine, `-` when cairn
-couldn't learn it: the machine wasn't asked or didn't answer, or its cairn is too old to
+couldn't learn it: the machine isn't running or didn't answer, or its cairn is too old to
 say. Under the table comes a line for each thing that went wrong, as
 `cloud-a: upgrade cairn on cloud-a`, and one for each machine whose version isn't this
 cairn's. The command still exits 0; it fails only on a config it can't read.
