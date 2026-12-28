@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"cmp"
 	json "encoding/json/v2"
 	"fmt"
 	"io"
@@ -62,12 +63,20 @@ func (d Dispatcher) Clean(host, task, name string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	ours, err := m.HasTask(task)
+	ours, owner, err := m.HasTask(task)
 	if err != nil {
 		return err
 	}
+	worker := trail.Worker{Host: host, Name: task}
+	if owner != "" && owner != cmp.Or(name, task) {
+		// The worker can write its record, and this goes into a command to run.
+		if !trail.ValidName(owner) {
+			return fmt.Errorf("%s on %s: its %s has no valid trail name: %q", task, m.Name, machine.RecordFile, owner)
+		}
+		return fmt.Errorf("%s on %s belongs to trail %s: tick your own step with `cairn done %s`, or `cairn use %[3]s` only to take that trail's work over", task, m.Name, owner, worker)
+	}
 	// Ticked before its session ends, so a running `cairn wait` doesn't report it gone.
-	if err := d.tick(name, trail.Worker{Host: host, Name: task}, w); err != nil {
+	if err := d.tick(name, worker, w); err != nil {
 		return err
 	}
 	switch {

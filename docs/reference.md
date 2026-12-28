@@ -509,14 +509,15 @@ the task's `brief.md` on the machine.
     brief.md             and everything else in the --brief folder
     review-<n>.md        each followup
     REPORT.md            written by the worker, when its brief asks for one
-    .task.json           {"repo","clone","branch","base","kind","model","effort","cwd"}
+    .task.json           {"repo","clone","branch","base","kind","model","effort","cwd","trail"}
     .cleaned             left by clean or prune, which frees the task's name
   delegate/<task>.<time>/  a cleaned mailbox, moved here when its name was used again
 ```
 
 `refs/delegate/<task>` in the clone marks the commit a task's branch started from. In
-`.task.json`, `repo` is the folder on your computer, and `base` that commit; the keys a task
-has no use for are empty.
+`.task.json`, `repo` is the folder on your computer, and `base` that commit; `trail` is the
+trail the [worker step](#workers) goes on, which [`clean`](#cleaning) goes by. The keys a
+task has no use for are empty.
 
 ### Starting
 
@@ -634,9 +635,25 @@ cleaned checkout-ios
 It keeps the main clone and the mailbox, report and all. The task's name is free again, and
 the next task to take it moves the old mailbox to `delegate/<task>.<time>`. A trail still
 takes a name once: start it again from a session on another trail. Run `clean` again after
-sorting out what stopped it. It acts on whatever task holds the name now, so from the old
-trail it would end the new one. A branch it kept stays, as only the worktree tied it to the
+sorting out what stopped it. A branch it kept stays, as only the worktree tied it to the
 task.
+
+As the name is free, another trail's task may hold it by the time you run `clean`. So
+before anything else it compares the `trail` in the task's `.task.json` with the session's
+trail, or with the task's name for a session without one. When they differ it ticks, ends
+and removes nothing, with or without `--machine`:
+
+```
+checkout-ios on devbox belongs to trail checkout-v3: tick your own step with `cairn done devbox/checkout-ios`, or `cairn use checkout-v3` only to take that trail's work over
+```
+
+Taking the work over with `cairn use` needs an agent session or a pane, so from a shell
+outside both, `clean` takes only a task whose `trail` is its own name.
+
+A `.task.json` that can't be read, or whose `trail` is no trail name, stops it too. One
+with no `trail`, as of a task started while cairn on either end was older, is not checked.
+The check goes by name alone: a task started by a session without a trail passes for any
+such session, and two computers can each have a trail of the same name.
 
 ### Signalling
 

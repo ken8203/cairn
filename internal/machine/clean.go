@@ -28,14 +28,16 @@ type Mail struct {
 }
 
 type presence struct {
-	Task bool `json:"task"`
+	Task  bool   `json:"task"`
+	Trail string `json:"trail,omitzero"`
 }
 
-// HasTask says whether the machine has a task of that name which clean has not retired.
-func (m Checked) HasTask(task string) (bool, error) {
+// HasTask says whether the machine has a task of that name which clean has not retired,
+// and the trail its mailbox's record names, retired or not.
+func (m Checked) HasTask(task string) (has bool, trail string, err error) {
 	var p presence
-	err := m.run(sshTimeout, "has", taskAt{m.Root, task}, &p)
-	return p.Task, err
+	err = m.run(sshTimeout, "has", taskAt{m.Root, task}, &p)
+	return p.Task, p.Trail, err
 }
 
 func has(t taskAt) (presence, error) {
@@ -49,7 +51,11 @@ func has(t taskAt) (presence, error) {
 	case err != nil:
 		return presence{}, err
 	}
-	return presence{!retired(box)}, nil
+	record, err := readRecord(box)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return presence{}, err
+	}
+	return presence{Task: !retired(box), Trail: record.Trail}, nil
 }
 
 type removal struct {

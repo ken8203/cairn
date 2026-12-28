@@ -282,7 +282,7 @@ func TestStartTrail(t *testing.T) {
 		if got := f.read("prepare.in"); got != `{"root":"~/code","task":"fix","kind":"claude"}` {
 			t.Errorf("prepare = %s", got)
 		}
-		want := `{"root":"~/code","task":"fix","files":[{"name":"brief.md","mode":493,"data":"IyBmaXgK"},{"name":"notes/common.md","mode":493,"data":"c2hhcmVkCg=="}],"record":{"repo":"","clone":"","branch":"","base":"","kind":"claude","model":"opus","effort":"high","cwd":"/m/code/delegate/fix"}}`
+		want := `{"root":"~/code","task":"fix","files":[{"name":"brief.md","mode":493,"data":"IyBmaXgK"},{"name":"notes/common.md","mode":493,"data":"c2hhcmVkCg=="}],"record":{"repo":"","clone":"","branch":"","base":"","kind":"claude","model":"opus","effort":"high","cwd":"/m/code/delegate/fix","trail":"fix"}}`
 		if got := f.read("mailbox.in"); got != want {
 			t.Errorf("mailbox = %s", got)
 		}
@@ -300,6 +300,9 @@ func TestStartTrail(t *testing.T) {
 		}
 		if f.trail("fix") != "" {
 			t.Error("made a trail of its own")
+		}
+		if got := f.read("mailbox.in"); !strings.Contains(got, `"trail":"chain"`) {
+			t.Errorf("mailbox = %s", got)
 		}
 	})
 	t.Run("keeps a session that started though Rex said it failed", func(t *testing.T) {

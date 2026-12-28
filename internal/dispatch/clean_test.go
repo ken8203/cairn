@@ -2,6 +2,8 @@ package dispatch
 
 import (
 	"encoding/base64"
+	json "encoding/json/v2"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -146,6 +148,7 @@ func TestClean(t *testing.T) {
 	t.Run("ticks the step before ending the sessions", func(t *testing.T) {
 		f := newFixture(t, devbox)
 		f.write("trails/chain.md", steps)
+		f.write("has", `{"task":true,"trail":"chain"}`)
 		f.sessions = []string{"session:s1", "session:s2"}
 		var atKill string
 		f.onKill = func() { atKill = f.trail("chain") }
@@ -183,6 +186,60 @@ func TestClean(t *testing.T) {
 			if got := f.trail("chain"); got != other {
 				t.Errorf("trail:\n%s", got)
 			}
+		}
+	})
+	t.Run("refuses a task another trail started", func(t *testing.T) {
+		const refused = "fix on devbox belongs to trail other: tick your own step with `cairn done devbox/fix`, or `cairn use other` only to take that trail's work over"
+		for _, tt := range []struct{ name, has string }{
+			{"chain", `{"task":true,"trail":"other"}`},
+			{"", `{"task":true,"trail":"other"}`},
+			{"chain", `{"task":false,"trail":"other"}`},
+		} {
+			f := newFixture(t, devbox)
+			f.write("trails/chain.md", steps)
+			f.write("has", tt.has)
+			f.sessions = []string{"session:s1"}
+			out, err := clean(f, tt.name)
+			if err == nil || err.Error() != refused || out != "" {
+				t.Errorf("clean on %q of %s = %q, %v", tt.name, tt.has, out, err)
+			}
+			if got := f.trail("chain"); got != steps || len(f.calls) > 0 {
+				t.Errorf("ran %q and left\n%s", f.calls, got)
+			}
+			if got := f.read("ssh.log"); got != "devbox version\ndevbox has\n" {
+				t.Errorf("ssh ran %q", got)
+			}
+		}
+	})
+	t.Run("offers no command for a trail name the worker made up", func(t *testing.T) {
+		f := newFixture(t, devbox)
+		f.write("has", `{"task":true,"trail":"x; rm -rf ~"}`)
+		f.sessions = []string{"session:s1"}
+		out, err := clean(f, "chain")
+		if want := `fix on devbox: its .task.json has no valid trail name: "x; rm -rf ~"`; err == nil || err.Error() != want || out != "" {
+			t.Errorf("clean = %q, %v", out, err)
+		}
+		if len(f.calls) > 0 || strings.Contains(f.read("ssh.log"), "clean") {
+			t.Errorf("ran %q", f.calls)
+		}
+	})
+	t.Run("cleans the failed start of a session with no trail", func(t *testing.T) {
+		f := newFixture(t, devbox)
+		f.newErr = errors.New("full")
+		if _, err := f.Start(f.job(), "", noBind); err == nil {
+			t.Fatal("started")
+		}
+		var box struct {
+			Record struct {
+				Trail string `json:"trail"`
+			} `json:"record"`
+		}
+		if err := json.Unmarshal([]byte(f.read("mailbox.in")), &box); err != nil {
+			t.Fatal(err)
+		}
+		f.write("has", `{"task":true,"trail":"`+box.Record.Trail+`"}`)
+		if out, err := clean(f, ""); err != nil || !strings.HasSuffix(out, "cleaned fix\n") {
+			t.Errorf("clean = %q, %v", out, err)
 		}
 	})
 	t.Run("changes nothing while it can't reach the machine", func(t *testing.T) {

@@ -53,6 +53,9 @@ type Record struct {
 	Model  string `json:"model"`
 	Effort string `json:"effort"`
 	CWD    string `json:"cwd"`
+	// Trail is the trail the worker's step goes on, which with the task's name says
+	// whose task this is. A record an older cairn wrote has none.
+	Trail string `json:"trail"`
 }
 
 // Plan is what a task asks of a machine before its mailbox is made. Its main clone is
