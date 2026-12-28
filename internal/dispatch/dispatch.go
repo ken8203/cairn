@@ -205,20 +205,20 @@ func (d Dispatcher) Open(host, task string) error {
 	return d.Rex.Open(server, ids[0])
 }
 
-func (d Dispatcher) Followup(host, task, file string) (string, error) {
-	name := filepath.Base(file)
-	if !reviewPattern.MatchString(name) {
+func (d Dispatcher) Followup(host, task, file, name string) (string, error) {
+	review := filepath.Base(file)
+	if !reviewPattern.MatchString(review) {
 		return "", errors.New("review file must be named review-<n>.md")
 	}
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return "", err
 	}
-	m, err := d.ready(host)
+	m, _, err := d.ownTask(host, task, name)
 	if err != nil {
 		return "", err
 	}
-	sent, err := m.Put(task, machine.File{Name: name, Mode: 0o644, Data: data})
+	sent, err := m.Put(task, machine.File{Name: review, Mode: 0o644, Data: data})
 	if err != nil {
 		return "", err
 	}
@@ -227,7 +227,7 @@ func (d Dispatcher) Followup(host, task, file string) (string, error) {
 
 // Reply answers a worker, and notes the answer on the trail when there is one.
 func (d Dispatcher) Reply(host, task, text, name string) (string, error) {
-	m, err := d.ready(host)
+	m, _, err := d.ownTask(host, task, name)
 	if err != nil {
 		return "", err
 	}
@@ -379,6 +379,28 @@ func (d Dispatcher) ready(name string) (machine.Checked, error) {
 		return machine.Checked{}, err
 	}
 	return m.Check()
+}
+
+func (d Dispatcher) ownTask(host, task, name string) (m machine.Checked, has bool, err error) {
+	if m, err = d.ready(host); err != nil {
+		return m, false, err
+	}
+	has, owner, err := m.HasTask(task)
+	if err != nil {
+		return m, false, err
+	}
+	return m, has, checkOwner(m.Name, task, name, owner)
+}
+
+func checkOwner(host, task, name, owner string) error {
+	if owner == "" || owner == cmp.Or(name, task) {
+		return nil
+	}
+	// The worker can write its record, and this goes into a command to run.
+	if !trail.ValidName(owner) {
+		return fmt.Errorf("%s on %s: its %s has no valid trail name: %q", task, host, machine.RecordFile, owner)
+	}
+	return fmt.Errorf("%s on %s belongs to trail %s: `cairn use %[3]s` only to take that trail's work over", task, host, owner)
 }
 
 func (d Dispatcher) running(m machine.Checked, task string) (Agent, error) {

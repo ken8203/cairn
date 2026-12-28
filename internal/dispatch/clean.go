@@ -19,13 +19,24 @@ import (
 
 var commitPattern = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 
-func (d Dispatcher) Collect(host, task, dir string, w io.Writer) error {
+func (d Dispatcher) Collect(host, task, dir, name string, w io.Writer) error {
 	m, err := d.ready(host)
 	if err != nil {
 		return err
 	}
 	mail, err := m.Collect(task)
 	if err != nil {
+		// The op fails without a report, as for a worker another trail has just started.
+		if _, owner, hasErr := m.HasTask(task); hasErr == nil {
+			err = cmp.Or(checkOwner(m.Name, task, name, owner), err)
+		}
+		return err
+	}
+	var record machine.Record
+	if err := json.Unmarshal(mail.Record, &record); err != nil {
+		return fmt.Errorf("%s's %s: %w", task, machine.RecordFile, err)
+	}
+	if err := checkOwner(m.Name, task, name, record.Trail); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -37,10 +48,6 @@ func (d Dispatcher) Collect(host, task, dir string, w io.Writer) error {
 	}
 	if err := os.WriteFile(filepath.Join(dir, machine.RecordFile), mail.Record, 0o644); err != nil {
 		return err
-	}
-	var record machine.Record
-	if err := json.Unmarshal(mail.Record, &record); err != nil {
-		return fmt.Errorf("%s's %s: %w", task, machine.RecordFile, err)
 	}
 	if record.Branch != "" {
 		if err := fetch(m.Machine, record, w); err != nil {
@@ -55,7 +62,7 @@ func (d Dispatcher) Clean(host, task, name string, w io.Writer) error {
 	if err := machine.CheckTask(task); err != nil {
 		return err
 	}
-	m, err := d.ready(host)
+	m, ours, err := d.ownTask(host, task, name)
 	if err != nil {
 		return err
 	}
@@ -63,18 +70,7 @@ func (d Dispatcher) Clean(host, task, name string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	ours, owner, err := m.HasTask(task)
-	if err != nil {
-		return err
-	}
 	worker := trail.Worker{Host: host, Name: task}
-	if owner != "" && owner != cmp.Or(name, task) {
-		// The worker can write its record, and this goes into a command to run.
-		if !trail.ValidName(owner) {
-			return fmt.Errorf("%s on %s: its %s has no valid trail name: %q", task, m.Name, machine.RecordFile, owner)
-		}
-		return fmt.Errorf("%s on %s belongs to trail %s: tick your own step with `cairn done %s`, or `cairn use %[3]s` only to take that trail's work over", task, m.Name, owner, worker)
-	}
 	// Ticked before its session ends, so a running `cairn wait` doesn't report it gone.
 	if err := d.tick(name, worker, w); err != nil {
 		return err

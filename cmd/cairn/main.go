@@ -73,7 +73,8 @@ touches, and a worker started on another machine is a step on the trail that sta
   cairn worker collect <task> <local-dir>      copy its report home and fetch its branch
   cairn worker clean <task>  end it and remove its worktree; its mailbox is kept
                              all but start and signal take --machine <name> when the task
-                             is not on this session's trail; clean refuses another trail's
+                             is not on this session's trail. reply, followup, collect and
+                             clean refuse a task another trail started
   cairn worker signal done|partial|blocked <message>   run by a worker, to report
   cairn prune [--apply] [--machine <name>]   what finished tasks left on the machines;
                              --apply removes the lines marked prune
