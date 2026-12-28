@@ -30,7 +30,9 @@ It prints `{"machine","cwd","trail","status"}` once the worker has taken up its 
 ## Wait for it
 
 Run `cairn wait` in the background (Claude Code: `run_in_background`), handle the outcome
-it prints, then run it again while a worker step is unticked.
+it prints, then run it again while a worker step is unticked. It fails with `no worker is
+underway` when every unticked worker has delivered or ended and you have been told:
+collect, clean or tick them.
 
 | `status` | Do |
 |---|---|

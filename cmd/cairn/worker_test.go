@@ -161,5 +161,5 @@ cat "$HOME/rex.json"
 	if got, want := readTrail(t, newApp(home), "t"), "# t\n\n- [ ] acme/api#12\n- [ ] worker devbox/fix-login\n\n## Notes\n"; got != want {
 		t.Errorf("trail:\n%s", got)
 	}
-	fails("cairn: nothing new within 1s", 124, "wait", "--for", "1")
+	fails("cairn: no worker is underway: devbox/fix-login done", 1, "wait")
 }

@@ -219,6 +219,15 @@ unticked worker step, at the start or later, `no workers to wait for`, so a loop
 ends. With `--for <seconds>` it gives up after that long: exit 124, and
 `cairn: nothing new within 30s` on stderr.
 
+It also ends, with exit 1, once nothing more can come: every unticked worker has delivered
+(a `done` report with a message), `exited` or `gone`, and all their outcomes are reported.
+Stderr names each, as
+`cairn: no worker is underway: devbox/checkout-ios done, devbox/flag-research exited`.
+Any other worker may still have news, as when you answer it in Rex, so `cairn wait` keeps
+waiting on it, and on a delivered one that is `blocked` or `error` again. A delivered one
+that is `working` doesn't hold it, since an agent still works for a moment after it
+reports, and a job it leaves running keeps it so.
+
 | `status` | When |
 | --- | --- |
 | `done` | a report in state `done` with a message |

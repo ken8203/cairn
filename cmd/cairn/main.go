@@ -51,7 +51,8 @@ touches, and a worker started on another machine is a step on the trail that sta
                              step's whole text. done and untick also take a part only
                              one text step has; link needs a name that is on one row
   cairn wait [--for <seconds>]   block until a worker on this session's trail has news,
-                             and print it as one JSON line; exit 124 after <seconds>
+                             and print it as one JSON line; exit 1 once no worker is
+                             underway, 124 after <seconds>
   cairn note <text>          append a note
   cairn ask "<question>"     show the user a question only they can answer: first on the
                              trail, and on this terminal's tab

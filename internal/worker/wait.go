@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/ken8203/cairn/internal/trail"
@@ -23,7 +24,10 @@ const (
 	unreachableAfter = 5 * time.Minute
 )
 
-var ErrTimeout = errors.New("nothing new")
+var (
+	ErrTimeout      = errors.New("nothing new")
+	errNoneUnderway = errors.New("no worker is underway")
+)
 
 type Outcome struct {
 	Worker  string    `json:"worker"`
@@ -35,7 +39,29 @@ type Outcome struct {
 	Since   time.Time `json:"since,omitzero"`
 }
 
-func (r Report) delivers() bool { return r.State == "done" && r.Message != "" }
+func (r Report) delivery() string {
+	switch {
+	case r.State != "done" || r.Message == "":
+		return ""
+	case r.Title == "partial":
+		return "partial"
+	}
+	return "done"
+}
+
+func (s Status) ended() bool { return s.State == "exited" || s.State == "gone" }
+
+func (s Status) finished() string {
+	for _, r := range s.Reports {
+		if d := r.delivery(); d != "" {
+			return d
+		}
+	}
+	if s.ended() {
+		return s.State
+	}
+	return ""
+}
 
 func (s Status) lastReport() time.Time {
 	at := s.Since
@@ -56,13 +82,9 @@ func outcomes(w trail.Worker, s Status, now time.Time) []Outcome {
 		})
 	}
 	for _, r := range s.Reports {
-		switch {
-		case r.delivers():
-			if r.Title == "partial" {
-				add("partial", r)
-			} else {
-				add("done", r)
-			}
+		switch delivery := r.delivery(); {
+		case delivery != "":
+			add(delivery, r)
 		case r.State == "error":
 			add("error", r)
 		case r.State == "blocked" && (r.Kind == "question" || now.Sub(r.Since) >= blockedAfter):
@@ -76,7 +98,7 @@ func outcomes(w trail.Worker, s Status, now time.Time) []Outcome {
 		stood = now.Sub(since)
 	}
 	switch {
-	case s.State == "exited" || s.State == "gone":
+	case s.ended():
 		add(s.State, Report{})
 	case s.State == Unknown && stood >= unreachableAfter:
 		add("unreachable", Report{Since: since})
@@ -194,10 +216,16 @@ func (c Cache) Wait(trails trail.Store, name string, limit time.Duration, tell f
 		}
 		found := c.Refresh(true, workers)
 		var underway []trail.Worker
+		var finished []string
 		for _, w := range workers {
 			s := found[w]
-			if s.State != Unknown && s.State != "exited" && s.State != "gone" && !slices.ContainsFunc(s.Reports, Report.delivers) {
-				underway = append(underway, w)
+			switch how := s.finished(); {
+			case how == "":
+				if s.State != Unknown {
+					underway = append(underway, w)
+				}
+			case s.State != "blocked" && s.State != "error":
+				finished = append(finished, w.String()+" "+how)
 			}
 		}
 		if err := c.reopen(name, underway); err != nil {
@@ -210,6 +238,9 @@ func (c Cache) Wait(trails trail.Store, name string, limit time.Duration, tell f
 					return err
 				}
 			}
+		}
+		if len(finished) == len(workers) {
+			return fmt.Errorf("%w: %s", errNoneUnderway, strings.Join(finished, ", "))
 		}
 		pause := pollEvery
 		if limit > 0 {

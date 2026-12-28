@@ -70,7 +70,7 @@ func next(c Cache, trails trail.Store, limit time.Duration) (got Outcome, err er
 func peek(t *testing.T, c Cache, trails trail.Store, limit time.Duration) Outcome {
 	t.Helper()
 	o, err := next(c, trails, limit)
-	if err != nil && !errors.Is(err, ErrTimeout) {
+	if err != nil && !errors.Is(err, ErrTimeout) && !errors.Is(err, errNoneUnderway) {
 		t.Fatal(err)
 	}
 	return o
@@ -186,12 +186,14 @@ func TestWaitOnce(t *testing.T) {
 				t.Errorf("got %q, want %q", got, want)
 			}
 		}
+		time.Sleep(time.Second)
 		hosts.set("devbox/a", reporting(Report{State: "done", Message: "round 2", Since: time.Now()}))
 		for _, want := range []string{"a done round 2", ""} {
 			if got := next(); got != want {
 				t.Errorf("got %q, want %q", got, want)
 			}
 		}
+		time.Sleep(time.Second)
 		hosts.set("devbox/a", reporting(Report{State: "error", Message: "boom", Since: time.Now()}))
 		got := make(chan string, 2)
 		for range 2 {
@@ -391,43 +393,6 @@ func TestWaitRereadsTrail(t *testing.T) {
 	})
 }
 
-func TestWaitTellsBeforeRecording(t *testing.T) {
-	const pr = "https://github.com/acme/api/pull/12"
-	c, trails, hosts := waiter(t, oneWorker)
-	synctest.Test(t, func(t *testing.T) {
-		hosts.set("devbox/a", reporting(Report{State: "done", Message: pr, Since: time.Now()}))
-		broken := errors.New("broken pipe")
-		if err := c.Wait(trails, "t", 0, func(Outcome) error { return broken }); !errors.Is(err, broken) {
-			t.Fatal(err)
-		}
-		if b, _ := os.ReadFile(trails.File("t")); string(b) != oneWorker {
-			t.Errorf("recorded an outcome nobody was told:\n%s", b)
-		}
-		if o, err := next(c, trails, time.Minute); err != nil || o.Status != "done" {
-			t.Errorf("told again: %+v, %v", o, err)
-		}
-		if got := trails.URLs("t"); !slices.Equal(got, []string{pr}) {
-			t.Errorf("PRs %q", got)
-		}
-	})
-}
-
-func TestWaitRecordsEveryLeadingPR(t *testing.T) {
-	const api, web, docs = "https://github.com/acme/api/pull/12", "https://github.com/acme/web/pull/45", "https://github.com/acme/docs/pull/3"
-	for _, title := range []string{"", "partial"} {
-		c, trails, hosts := waiter(t, "# t\n\n- [ ] worker devbox/a\n- [ ] release\n\n## Notes\n")
-		synctest.Test(t, func(t *testing.T) {
-			hosts.set("devbox/a", reporting(Report{State: "done", Title: title, Message: web + ", " + api + " @ 3f2a1c9: after " + docs, Since: time.Now()}))
-			if _, err := next(c, trails, 0); err != nil {
-				t.Fatal(err)
-			}
-			if got := trails.URLs("t"); !slices.Equal(got, []string{web, api}) {
-				t.Errorf("PRs %q", got)
-			}
-		})
-	}
-}
-
 func TestWaitStalledOncePerReport(t *testing.T) {
 	c, trails, hosts := waiter(t, oneWorker)
 	synctest.Test(t, func(t *testing.T) {
@@ -478,4 +443,105 @@ func TestWaitUnreachableOncePerOutage(t *testing.T) {
 			t.Errorf("next outage: %+v, %v in", o, time.Since(down))
 		}
 	})
+}
+
+func TestWaitEndsWithNoWorkerUnderway(t *testing.T) {
+	const two = "# t\n\n- [ ] worker devbox/checkout-ios\n- [ ] worker devbox/flag-research\n\n## Notes\n"
+	delivered := func(title string) Status {
+		return Status{State: "done", Message: "green", Reports: []Report{{State: "done", Title: title, Message: "green"}}}
+	}
+	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	for name, tt := range map[string]struct {
+		first, second Status
+		want          string
+	}{
+		"delivered and exited": {delivered(""), Status{State: "exited"},
+			"no worker is underway: devbox/checkout-ios done, devbox/flag-research exited"},
+		"partial and gone": {delivered("partial"), Status{State: "gone"},
+			"no worker is underway: devbox/checkout-ios partial, devbox/flag-research gone"},
+		"delivered before its host went": {Status{State: "exited", Reports: delivered("").Reports}, delivered(""),
+			"no worker is underway: devbox/checkout-ios done, devbox/flag-research done"},
+		"delivered, then errored": {Status{State: "error", Reports: []Report{{State: "error", Since: at}, {State: "done", Message: "green"}}}, Status{State: "exited"}, ""},
+		"delivered, then asking":  {Status{State: "blocked", Reports: []Report{{State: "blocked", Kind: "question", Since: at}, {State: "done", Message: "green"}}}, Status{State: "exited"}, ""},
+		"one blocked":             {delivered(""), reporting(Report{State: "blocked", Kind: "question", Since: at}), ""},
+		"one errored":             {delivered(""), reporting(Report{State: "error", Since: at}), ""},
+		"one stalled":             {delivered(""), Status{State: "idle", Since: at}, ""},
+		"one working":             {delivered(""), Status{State: "working"}, ""},
+		"one idle":                {delivered(""), Status{State: "idle"}, ""},
+		"one unknown":             {delivered(""), Status{State: Unknown}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, trails, hosts := waiter(t, two)
+			synctest.Test(t, func(t *testing.T) {
+				hosts.set("devbox/checkout-ios", tt.first)
+				hosts.set("devbox/flag-research", tt.second)
+				var err error
+				for err == nil {
+					_, err = next(c, trails, time.Second)
+				}
+				start := time.Now()
+				_, err = next(c, trails, time.Minute)
+				switch {
+				case tt.want == "" && !errors.Is(err, ErrTimeout):
+					t.Errorf("got %v, want it to keep waiting", err)
+				case tt.want != "" && (err.Error() != tt.want || time.Since(start) != 0):
+					t.Errorf("got %v after %v", err, time.Since(start))
+				}
+			})
+		})
+	}
+}
+
+func TestWaitSeesAPromptAfterDelivery(t *testing.T) {
+	c, trails, hosts := waiter(t, oneWorker)
+	synctest.Test(t, func(t *testing.T) {
+		green := Report{State: "done", Message: "green", Since: time.Now()}
+		hosts.set("devbox/a", reporting(green))
+		if o := peek(t, c, trails, time.Minute); o.Status != "done" {
+			t.Fatalf("got %+v", o)
+		}
+		held := Report{State: "blocked", Kind: "permission", Since: time.Now()}
+		hosts.set("devbox/a", Status{State: "blocked", Since: held.Since, Reports: []Report{held, green}})
+		start := time.Now()
+		if o := peek(t, c, trails, time.Minute); o.Status != "blocked" || time.Since(start) != blockedAfter {
+			t.Errorf("got %+v after %v", o, time.Since(start))
+		}
+	})
+}
+
+func TestWaitTellsBeforeRecording(t *testing.T) {
+	const pr = "https://github.com/acme/api/pull/12"
+	c, trails, hosts := waiter(t, oneWorker)
+	synctest.Test(t, func(t *testing.T) {
+		hosts.set("devbox/a", reporting(Report{State: "done", Message: pr, Since: time.Now()}))
+		broken := errors.New("broken pipe")
+		if err := c.Wait(trails, "t", 0, func(Outcome) error { return broken }); !errors.Is(err, broken) {
+			t.Fatal(err)
+		}
+		if b, _ := os.ReadFile(trails.File("t")); string(b) != oneWorker {
+			t.Errorf("recorded an outcome nobody was told:\n%s", b)
+		}
+		if o, err := next(c, trails, time.Minute); err != nil || o.Status != "done" {
+			t.Errorf("told again: %+v, %v", o, err)
+		}
+		if got := trails.URLs("t"); !slices.Equal(got, []string{pr}) {
+			t.Errorf("PRs %q", got)
+		}
+	})
+}
+
+func TestWaitRecordsEveryLeadingPR(t *testing.T) {
+	const api, web, docs = "https://github.com/acme/api/pull/12", "https://github.com/acme/web/pull/45", "https://github.com/acme/docs/pull/3"
+	for _, title := range []string{"", "partial"} {
+		c, trails, hosts := waiter(t, "# t\n\n- [ ] worker devbox/a\n- [ ] release\n\n## Notes\n")
+		synctest.Test(t, func(t *testing.T) {
+			hosts.set("devbox/a", reporting(Report{State: "done", Title: title, Message: web + ", " + api + " @ 3f2a1c9: after " + docs, Since: time.Now()}))
+			if _, err := next(c, trails, 0); err != nil {
+				t.Fatal(err)
+			}
+			if got := trails.URLs("t"); !slices.Equal(got, []string{web, api}) {
+				t.Errorf("PRs %q", got)
+			}
+		})
+	}
 }
