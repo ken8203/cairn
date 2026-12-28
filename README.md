@@ -140,7 +140,7 @@ session `<name>` on `<host>`, one of your machines or a Rex host, as the session
 ### Machines
 
 List your machines in `~/.cairn/config.toml`, and `cairn machines` shows which are up,
-their load and how many agents are busy:
+their load, how many agents are busy and which cairn each runs:
 
 ```toml
 [[machines]]

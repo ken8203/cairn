@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/ken8203/cairn/internal/trail"
 )
 
 // protocol is the version of the `cairn __machine` ops. Raise it when a change would
@@ -17,7 +19,8 @@ import (
 const protocol = 4
 
 type version struct {
-	Protocol int `json:"protocol"`
+	Protocol int    `json:"protocol"`
+	Version  string `json:"version,omitempty"`
 }
 
 const (
@@ -34,12 +37,12 @@ const (
 
 // Serve answers `cairn __machine <op>`, which a coordinator's cairn runs over ssh. An op
 // that takes input reads it as JSON from r, so none of it passes through the shell here.
-func Serve(args []string, r io.Reader, w io.Writer) error {
+func Serve(ownVersion string, args []string, r io.Reader, w io.Writer) error {
 	var out any
 	var err error
 	switch strings.Join(args, " ") {
 	case "version":
-		out = version{Protocol: protocol}
+		out = version{Protocol: protocol, Version: ownVersion}
 	case "load":
 		out, err = measure()
 	case "prepare":
@@ -98,21 +101,29 @@ func serve[In, Out any](r io.Reader, op func(In) (Out, error)) (any, error) {
 type Checked struct{ Machine }
 
 func (m Machine) Check() (Checked, error) {
-	var v version
-	if err := m.run(sshTimeout, "version", nil, &v); err != nil {
+	if err := m.check(); err != nil {
 		return Checked{}, err
-	}
-	switch {
-	case v.Protocol > protocol:
-		return Checked{}, fmt.Errorf("upgrade cairn here: %s speaks protocol %d, this cairn %d", m.Name, v.Protocol, protocol)
-	case v.Protocol < protocol:
-		return Checked{}, fmt.Errorf("upgrade cairn on %s: it speaks protocol %d, this cairn %d", m.Name, v.Protocol, protocol)
 	}
 	return Checked{m}, nil
 }
 
-func (m Machine) call(op string, out any) error {
-	if _, err := m.Check(); err != nil {
+func (m *Machine) check() error {
+	var v version
+	if err := m.run(sshTimeout, "version", nil, &v); err != nil {
+		return err
+	}
+	m.Version = trail.StripControl(v.Version)
+	switch {
+	case v.Protocol > protocol:
+		return fmt.Errorf("upgrade cairn here: %s speaks protocol %d, this cairn %d", m.Name, v.Protocol, protocol)
+	case v.Protocol < protocol:
+		return fmt.Errorf("upgrade cairn on %s: it speaks protocol %d, this cairn %d", m.Name, v.Protocol, protocol)
+	}
+	return nil
+}
+
+func (m *Machine) call(op string, out any) error {
+	if err := m.check(); err != nil {
 		return err
 	}
 	return m.run(sshTimeout, op, nil, out)

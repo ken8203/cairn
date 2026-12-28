@@ -27,7 +27,7 @@ func op(name string, in, out any) error {
 		return err
 	}
 	var w bytes.Buffer
-	if err := Serve([]string{name}, bytes.NewReader(b), &w); err != nil {
+	if err := Serve("", []string{name}, bytes.NewReader(b), &w); err != nil {
 		return err
 	}
 	return json.Unmarshal(w.Bytes(), out)

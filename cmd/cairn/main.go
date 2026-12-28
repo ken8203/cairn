@@ -58,8 +58,8 @@ touches, and a worker started on another machine is a step on the trail that sta
                              trail, and on this terminal's tab
   cairn ask --done "<question>"   close it once answered, by its text or a part only it
                              has; it moves to the notes
-  cairn machines [--json]    the machines in $CAIRN_HOME/config.toml: state, Rex, load
-                             and how many agents are busy
+  cairn machines [--json]    the machines in $CAIRN_HOME/config.toml: state, Rex, load,
+                             how many agents are busy and which cairn each runs
   cairn machines setup <machine> --from <machine> [<repo>...]
                              copy the other's logins and main clones (or the repos
                              named) to a new machine, then check it can take a worker
@@ -315,7 +315,7 @@ func run(app ui.App, args []string) error {
 	case "prune":
 		return pruneCmd(app, args[1:])
 	case "__machine":
-		return machine.Serve(args[1:], os.Stdin, os.Stdout)
+		return machine.Serve(versionString(), args[1:], os.Stdin, os.Stdout)
 	case "edit":
 		name := arg(1)
 		if name == "" && key() != "" {
@@ -503,9 +503,10 @@ func machinesCmd(config string, args []string) error {
 	ms := c.List()
 	machine.Probe(ms, host.RexAgents)
 	if asJSON {
+		machine.Compare(ms, versionString())
 		return printJSON(ms)
 	}
-	return machine.Write(os.Stdout, ms)
+	return machine.Write(os.Stdout, ms, versionString())
 }
 
 func pruneCmd(app ui.App, args []string) error {

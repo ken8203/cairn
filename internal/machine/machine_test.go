@@ -263,6 +263,62 @@ list = """echo '[{"name":"given","state":"running","load":{"cpus":8,"load1":2.1,
 	}
 }
 
+func TestVersions(t *testing.T) {
+	load := `echo '{"cpus":1,"load1":0,"mem_used":1,"mem_total":2}'`
+	log := fakeSSH(t, map[string]string{
+		"same version":  `echo '{"protocol":4,"version":"1.2.0"}'`,
+		"same load":     load,
+		"other version": `echo '{"protocol":4,"version":"1.1.0\\u001b[31m"}'`,
+		"other load":    load,
+		"older version": versionOK,
+		"older load":    load,
+		"ahead version": `echo '{"protocol":5,"version":"2.0.0"}'`,
+		"away version":  `exit 255`,
+	})
+	c := config(t, `
+[[machines]]
+name = "same"
+
+[[machines]]
+name = "other"
+
+[[machines]]
+name = "older"
+
+[[machines]]
+name = "ahead"
+
+[[machines]]
+name = "away"
+
+[[pools]]
+name = "p"
+list = """echo '[{"name":"given","state":"running","load":{"cpus":1,"load1":0,"mem_used":1,"mem_total":2}}]'"""
+`)
+	ms := resolve(c, noAgents)
+	Compare(ms, "1.2.0")
+
+	for name, want := range map[string]struct {
+		version string
+		differs bool
+	}{
+		"same":  {"1.2.0", false},
+		"other": {"1.1.0[31m", true},
+		"older": {"", false},
+		"ahead": {"2.0.0", true},
+		"away":  {"", false},
+		"given": {"", false},
+	} {
+		if m := named(t, ms, name); m.Version != want.version || m.VersionDiffers != want.differs {
+			t.Errorf("%s: version %q, differs %t", name, m.Version, m.VersionDiffers)
+		}
+	}
+	// Learning the version takes no call of its own.
+	if got := len(log()); got != 8 {
+		t.Errorf("ran ssh %d times: %q", got, log())
+	}
+}
+
 func TestPick(t *testing.T) {
 	answers := map[string]string{}
 	for _, name := range []string{"idle", "big", "roomy", "first", "last"} {
@@ -308,33 +364,35 @@ func TestPick(t *testing.T) {
 
 func TestWrite(t *testing.T) {
 	ms := []Machine{
-		{Name: "devbox", Source: "static", State: running, SSH: "devbox", Rex: "devbox", Agents: &Agents{Total: 3},
+		{Name: "devbox", Source: "static", State: running, SSH: "devbox", Rex: "devbox", Agents: &Agents{Total: 3}, Version: "1.2.0",
 			Load: &Load{OS: "linux", CPUs: 8, Load1: 2.1, MemUsed: 12 << 30, MemTotal: 32 << 30}, Settings: defaults},
-		{Name: "cloud-a", Source: "cloud", State: running, SSH: "cloud-a", Rex: "cloud-a", Errors: []string{"no Rex", "upgrade cairn on cloud-a"}},
+		{Name: "cloud-a", Source: "cloud", State: running, SSH: "cloud-a", Rex: "cloud-a", Version: "1.1.0", Errors: []string{"no Rex", "upgrade cairn on cloud-a"}},
 		{Name: "cloud-b", Source: "cloud", State: "stopped", Wake: "cloud up b"},
 	}
 	var table strings.Builder
-	if err := Write(&table, ms); err != nil {
+	if err := Write(&table, ms, "1.2.0"); err != nil {
 		t.Fatal(err)
 	}
-	want := `NAME     SOURCE  STATE    REX   CPU  LOAD1  MEMORY      AGENTS  BUSY
-devbox   static  running  ok    8    2.10   12.0/32.0G  3       0
-cloud-a  cloud   running  down  -    -      -           -       -
-cloud-b  cloud   stopped  -     -    -      -           -       -
+	want := `NAME     SOURCE  STATE    REX   CPU  LOAD1  MEMORY      AGENTS  BUSY  VERSION
+devbox   static  running  ok    8    2.10   12.0/32.0G  3       0     1.2.0
+cloud-a  cloud   running  down  -    -      -           -       -     1.1.0
+cloud-b  cloud   stopped  -     -    -      -           -       -     -
 
 cloud-a: no Rex
 cloud-a: upgrade cairn on cloud-a
+cloud-a: runs cairn 1.1.0, this cairn 1.2.0
 `
 	if table.String() != want {
 		t.Errorf("table:\n%s", table.String())
 	}
 
+	Compare(ms, "1.2.0")
 	out, err := json.Marshal(ms)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = `[{"name":"devbox","source":"static","state":"running","ssh":"devbox","rex":"devbox","load":{"os":"linux","cpus":8,"load1":2.1,"mem_used":12884901888,"mem_total":34359738368},"agents":{"total":3,"busy":0}},` +
-		`{"name":"cloud-a","source":"cloud","state":"running","ssh":"cloud-a","rex":"cloud-a","errors":["no Rex","upgrade cairn on cloud-a"]},` +
+	want = `[{"name":"devbox","source":"static","state":"running","ssh":"devbox","rex":"devbox","load":{"os":"linux","cpus":8,"load1":2.1,"mem_used":12884901888,"mem_total":34359738368},"agents":{"total":3,"busy":0},"version":"1.2.0"},` +
+		`{"name":"cloud-a","source":"cloud","state":"running","ssh":"cloud-a","rex":"cloud-a","version":"1.1.0","version_differs":true,"errors":["no Rex","upgrade cairn on cloud-a"]},` +
 		`{"name":"cloud-b","source":"cloud","state":"stopped","wake":"cloud up b"}]`
 	if string(out) != want {
 		t.Errorf("json: %s", out)
