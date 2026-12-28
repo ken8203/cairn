@@ -344,24 +344,43 @@ func TestCollect(t *testing.T) {
 func TestHasTask(t *testing.T) {
 	home, clone, _ := clones(t)
 	fakeGH(t)
-	asked := func() bool {
+	asked := func() (p presence) {
 		t.Helper()
-		var p presence
 		if err := op("has", taskAt{"~/code", "fix"}, &p); err != nil {
 			t.Fatal(err)
 		}
-		return p.Task
+		return p
 	}
-	if asked() {
-		t.Error("a task before its mailbox")
+	if got := asked(); got != (presence{}) {
+		t.Errorf("a task before its mailbox: %+v", got)
 	}
-	task(t, clone, "fix", "")
-	if !asked() {
-		t.Errorf("no task with its mailbox under %s", home)
+	record := Record{Clone: clone, Kind: "codex", Trail: "chain"}
+	if err := op("mailbox", Box{Root: "~/code", Task: "fix", Record: record}, &struct{}{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := asked(); got != (presence{Task: true, Trail: "chain"}) {
+		t.Errorf("with its mailbox under %s: %+v", home, got)
 	}
 	cleaned(t, "fix")
-	if asked() {
-		t.Error("a cleaned task still counts")
+	// A second clean still has to know whose it was.
+	if got := asked(); got != (presence{Trail: "chain"}) {
+		t.Errorf("a cleaned task: %+v", got)
+	}
+	file := filepath.Join(home, "code", "delegate", "fix", ".task.json")
+	// An older cairn wrote no trail.
+	writeFile(t, file, `{"repo":""}`)
+	if got := asked(); got.Trail != "" {
+		t.Errorf("a record without a trail: %+v", got)
+	}
+	writeFile(t, file, `{`)
+	if err := op("has", taskAt{"~/code", "fix"}, &presence{}); err == nil || !strings.HasPrefix(err.Error(), file+": ") {
+		t.Errorf("a record nobody can read: %v", err)
+	}
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if got := asked(); got != (presence{}) {
+		t.Errorf("a mailbox without a record: %+v", got)
 	}
 }
 

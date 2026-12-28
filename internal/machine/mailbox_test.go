@@ -140,7 +140,7 @@ func TestMailbox(t *testing.T) {
 	base := run(t, clone, "rev-parse", "HEAD")
 	run(t, clone, "update-ref", baseRef("fix"), base)
 	box := filepath.Join(home, "code", "delegate", "fix")
-	record := Record{Repo: "/src/api", Clone: clone, Branch: "feat/fix", Base: base, Kind: "claude", Model: "opus", Effort: "high", CWD: Worktree(clone, "fix")}
+	record := Record{Repo: "/src/api", Clone: clone, Branch: "feat/fix", Base: base, Kind: "claude", Model: "opus", Effort: "high", CWD: Worktree(clone, "fix"), Trail: "chain"}
 	files := []File{
 		{Name: "brief.md", Mode: 0o644, Data: []byte("# fix\n")},
 		{Name: "notes/run.sh", Mode: 0o755, Data: []byte("true\n")},
@@ -155,7 +155,7 @@ func TestMailbox(t *testing.T) {
 			t.Errorf("%s: %v, %v", name, fi, err)
 		}
 	}
-	want := `{"repo":"/src/api","clone":"` + clone + `","branch":"feat/fix","base":"` + base + `","kind":"claude","model":"opus","effort":"high","cwd":"` + clone + `.fix"}` + "\n"
+	want := `{"repo":"/src/api","clone":"` + clone + `","branch":"feat/fix","base":"` + base + `","kind":"claude","model":"opus","effort":"high","cwd":"` + clone + `.fix","trail":"chain"}` + "\n"
 	if b, err := os.ReadFile(filepath.Join(box, ".task.json")); err != nil || string(b) != want {
 		t.Errorf(".task.json = %s, %v", b, err)
 	}

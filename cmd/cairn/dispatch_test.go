@@ -226,10 +226,20 @@ esac
 	// Without a step on the trail, as after a start that failed.
 	cairn("use", "elsewhere")
 	fails(claude, "no worker fix-login on this session's trail; pass --machine", "worker", "clean", "fix-login")
-	if got := cairn("worker", "clean", "fix-login", "--machine", "devbox"); !strings.HasPrefix(got, "no step devbox/fix-login to tick\nended Rex session session:s9 on devbox\n") {
-		t.Errorf("clean off the trail = %q", got)
+	os.Remove(filepath.Join(dir, "rex.log"))
+	fails(claude, "fix-login on devbox belongs to trail second-try: tick your own step with `cairn done devbox/fix-login`, or `cairn use second-try` only to take that trail's work over", "worker", "clean", "fix-login", "--machine", "devbox")
+	if log := read("rex.log"); strings.Contains(log, "kill") {
+		t.Errorf("rex ran %s", log)
+	}
+	if got := git("code/api.fix-login", "rev-parse", "--abbrev-ref", "HEAD"); got != "feat/login" {
+		t.Errorf("the other trail's worktree is on %s", got)
 	}
 	if got := read("cairn/trails/second-try.md"); !strings.Contains(got, "- [ ] worker devbox/fix-login\n") {
 		t.Errorf("trail:\n%s", got)
+	}
+
+	cairn("use", "second-try")
+	if got := cairn("worker", "clean", "fix-login"); !strings.HasPrefix(got, "ticked devbox/fix-login on second-try\nended Rex session session:s9 on devbox\n") {
+		t.Errorf("clean from its own trail = %q", got)
 	}
 }

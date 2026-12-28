@@ -90,8 +90,14 @@ files stop `clean` only after the worker has ended, and then you or the user rem
 on the machine.
 
 Run it too, with `--machine`, to clear up after a `start` of yours that failed partway.
-Not after one refused because the name is taken: that name's task or session may be
-someone else's and still running, and `clean` would end it. Pick another name, or ask.
+
+`clean` refuses a task another trail started, and names that trail. That worker isn't yours:
+`cairn done <machine>/<task>` ticks your own step, and you `cairn use` the named trail only
+to take its work over.
+
+Still not after one refused because the name is taken. That task may be someone else's and
+running, and `clean` can end it: it passes one an older cairn started, and one from a trail
+named like yours, as two sessions without a trail are. Pick another name, or ask.
 
 For what is left behind on the machines, by any session:
 

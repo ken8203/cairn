@@ -142,7 +142,7 @@ func (d Dispatcher) Start(j Job, current string, bind func(trail string) error) 
 			}
 		}
 	}
-	record := machine.Record{Repo: from.dir, Clone: places.Clone, Branch: j.Branch, Base: from.base, Kind: j.Kind, Model: j.Model, Effort: j.Effort, CWD: cwd}
+	record := machine.Record{Repo: from.dir, Clone: places.Clone, Branch: j.Branch, Base: from.base, Kind: j.Kind, Model: j.Model, Effort: j.Effort, CWD: cwd, Trail: name}
 	if err := m.CreateMailbox(machine.Box{Root: m.Root, Task: j.Task, Files: files, Record: record}); err != nil {
 		return Started{}, err
 	}
