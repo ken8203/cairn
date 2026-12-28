@@ -150,15 +150,26 @@ func (s Store) lock(name string) (unlock func(), err error) {
 }
 
 func Lock(file string) (unlock func(), err error) {
-	f, err := os.OpenFile(file, os.O_RDWR|os.O_CREATE, 0o644)
-	if err != nil {
-		return nil, err
-	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+	for {
+		f, err := os.OpenFile(file, os.O_RDWR|os.O_CREATE, 0o644)
+		if err != nil {
+			return nil, err
+		}
+		if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+			f.Close()
+			return nil, err
+		}
+		// flock locks the open file, not its path: a waiter may get one since deleted.
+		held, heldErr := f.Stat()
+		now, nowErr := os.Stat(file)
+		if heldErr == nil && nowErr == nil && os.SameFile(held, now) {
+			return func() { f.Close() }, nil
+		}
 		f.Close()
-		return nil, err
+		if err := errors.Join(heldErr, nowErr); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
 	}
-	return func() { f.Close() }, nil
 }
 
 func (s Store) update(name string, edit func([]string) ([]string, error)) error {
