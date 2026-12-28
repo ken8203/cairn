@@ -59,6 +59,23 @@ func waiter(t *testing.T, content string) (Cache, trail.Store, *fakeHosts) {
 
 const oneWorker = "# t\n\n- [ ] worker devbox/a\n\n## Notes\n"
 
+func next(c Cache, trails trail.Store, limit time.Duration) (got Outcome, err error) {
+	err = c.Wait(trails, "t", limit, func(o Outcome) error {
+		got = o
+		return nil
+	})
+	return got, err
+}
+
+func peek(t *testing.T, c Cache, trails trail.Store, limit time.Duration) Outcome {
+	t.Helper()
+	o, err := next(c, trails, limit)
+	if err != nil && !errors.Is(err, ErrTimeout) {
+		t.Fatal(err)
+	}
+	return o
+}
+
 func reporting(r Report) Status {
 	return Status{State: r.State, Message: r.Message, Since: r.Since, Reports: []Report{r}}
 }
@@ -117,7 +134,7 @@ func TestWaitOutcomes(t *testing.T) {
 					hosts.set("devbox/a", tt.status(start))
 				}
 				const limit = 20 * time.Minute
-				got, err := c.Wait(trails, "t", limit)
+				got, err := next(c, trails, limit)
 				if tt.want == (Outcome{}) {
 					if !errors.Is(err, ErrTimeout) || err.Error() != "nothing new within 1200s" || time.Since(start) != limit {
 						t.Errorf("got %+v, %v after %v", got, err, time.Since(start))
@@ -146,12 +163,9 @@ func TestWaitOnce(t *testing.T) {
 		hosts.set("devbox/b", Status{State: "exited"})
 		next := func() string {
 			t.Helper()
-			o, err := c.Wait(trails, "t", time.Minute)
-			if errors.Is(err, ErrTimeout) {
+			o := peek(t, c, trails, time.Minute)
+			if o == (Outcome{}) {
 				return ""
-			}
-			if err != nil {
-				t.Fatal(err)
 			}
 			if o.Status == "done" && o.Since.IsZero() {
 				t.Errorf("no since: %+v", o)
@@ -197,10 +211,7 @@ func watch(t *testing.T, looks []look) {
 			} else {
 				hosts.set("devbox/a", l.status)
 			}
-			o, err := c.Wait(trails, "t", time.Second)
-			if err != nil && !errors.Is(err, ErrTimeout) {
-				t.Fatal(err)
-			}
+			o := peek(t, c, trails, time.Second)
 			if o.Status != l.want {
 				t.Errorf("look %d, %q: got %q, want %q", i, l.status.State, o.Status, l.want)
 			}
@@ -250,26 +261,23 @@ func TestWaitAfterDelivery(t *testing.T) {
 func TestWaitStaysQuietPastAnotherWorker(t *testing.T) {
 	c, trails, hosts := waiter(t, "# t\n\n- [ ] worker devbox/b\n- [ ] worker devbox/a\n\n## Notes\n")
 	synctest.Test(t, func(t *testing.T) {
-		next := func() string {
+		look := func() string {
 			t.Helper()
-			o, err := c.Wait(trails, "t", time.Second)
-			if err != nil && !errors.Is(err, ErrTimeout) {
-				t.Fatal(err)
-			}
+			o := peek(t, c, trails, time.Second)
 			return o.Worker + " " + o.Status
 		}
 		working := reporting(Report{State: "working", Since: time.Now()})
 		hosts.set("devbox/b", working)
 		hosts.set("devbox/a", Status{State: "working", Reports: []Report{{State: "done", Message: "green", Since: time.Now()}}})
-		if got := next(); got != "devbox/a done" {
+		if got := look(); got != "devbox/a done" {
 			t.Fatal(got)
 		}
 		hosts.set("devbox/b", reporting(Report{State: "error", Since: time.Now()}))
-		if got := next(); got != "devbox/b error" {
+		if got := look(); got != "devbox/b error" {
 			t.Fatal(got)
 		}
 		hosts.set("devbox/a", Status{State: "gone"})
-		if got := next(); got != " " {
+		if got := look(); got != " " {
 			t.Errorf("got %q", got)
 		}
 	})
@@ -285,7 +293,7 @@ func TestWaitRecords(t *testing.T) {
 			time.Sleep(time.Second)
 			r.Since = time.Now().Add(-time.Hour)
 			hosts.set("devbox/a", reporting(r))
-			o, err := c.Wait(trails, "t", time.Minute)
+			o, err := next(c, trails, time.Minute)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -329,7 +337,7 @@ func TestWaitRereadsTrail(t *testing.T) {
 		wait := func() <-chan result {
 			done := make(chan result, 1)
 			go func() {
-				o, err := c.Wait(trails, "t", 0)
+				o, err := next(c, trails, 0)
 				done <- result{o, err}
 			}()
 			return done
@@ -370,6 +378,27 @@ func TestWaitRereadsTrail(t *testing.T) {
 		start = time.Now()
 		if r := <-wait(); r.err == nil || r.err.Error() != "no workers to wait for" || time.Since(start) != 0 {
 			t.Errorf("none to follow: %+v after %v", r, time.Since(start))
+		}
+	})
+}
+
+func TestWaitTellsBeforeRecording(t *testing.T) {
+	const pr = "https://github.com/acme/api/pull/12"
+	c, trails, hosts := waiter(t, oneWorker)
+	synctest.Test(t, func(t *testing.T) {
+		hosts.set("devbox/a", reporting(Report{State: "done", Message: pr, Since: time.Now()}))
+		broken := errors.New("broken pipe")
+		if err := c.Wait(trails, "t", 0, func(Outcome) error { return broken }); !errors.Is(err, broken) {
+			t.Fatal(err)
+		}
+		if b, _ := os.ReadFile(trails.File("t")); string(b) != oneWorker {
+			t.Errorf("recorded an outcome nobody was told:\n%s", b)
+		}
+		if o, err := next(c, trails, time.Minute); err != nil || o.Status != "done" {
+			t.Errorf("told again: %+v, %v", o, err)
+		}
+		if got := trails.URLs("t"); !slices.Equal(got, []string{pr}) {
+			t.Errorf("PRs %q", got)
 		}
 	})
 }

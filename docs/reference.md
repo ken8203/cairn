@@ -240,10 +240,15 @@ when it arrived on the host, which the 30 seconds and 15 minutes count from. Eac
 three is left out when empty, as all are for `exited` and `gone`.
 
 An outcome is reported once per trail, whichever wait or session sees it: cairn keeps the
-worker, status and `since` of each in `cache/reported/<trail>.json`. A worker that
-reports again, as after another round of work, does so at a new time. `exited` and `gone`
-have none, so each is reported once, and again only if `cairn wait` has since seen the
-session back.
+worker, status and `since` of each in `cache/reported/<trail>.json`. It is printed before it
+is recorded there or on the trail, so a wait that dies in between, or can't write its
+output, may leave it to be reported twice but never loses it. An outcome goes to whichever
+session's wait sees it first, so join a trail with `cairn use` to take its work over, not
+for two coordinators to work it at once.
+
+A worker that reports again, as after another round of work, does so at a new time.
+`exited` and `gone` have none, so each is reported once, and again only if `cairn wait` has
+since seen the session back.
 
 A worker whose `done` or `partial` has been reported has delivered, so its `exited` and
 `gone` are not reported at all, as when its host reboots while its PR waits for review;

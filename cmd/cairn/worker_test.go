@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -92,19 +93,25 @@ echo '{"sessions":{"fix-login":{"blocks":[{"running":true,"records":[{"app":"cla
 		t.Fatal(err)
 	}
 	home := filepath.Join(dir, "home")
-	run := func(args ...string) (stdout, stderr string, code int) {
+	runTo := func(stdout io.Writer, args ...string) (stderr string, code int) {
 		t.Helper()
 		cmd := exec.Command(bin, args...)
 		cmd.Dir = dir
 		cmd.Env = []string{"PATH=" + dir + ":/usr/bin:/bin", "HOME=" + dir, "CAIRN_HOME=" + home, "CLAUDE_CODE_SESSION_ID=s1"}
-		var out, errOut strings.Builder
-		cmd.Stdout, cmd.Stderr = &out, &errOut
+		var errOut strings.Builder
+		cmd.Stdout, cmd.Stderr = stdout, &errOut
 		if err := cmd.Run(); err != nil {
 			if _, ok := errors.AsType[*exec.ExitError](err); !ok {
 				t.Fatal(err)
 			}
 		}
-		return out.String(), errOut.String(), cmd.ProcessState.ExitCode()
+		return errOut.String(), cmd.ProcessState.ExitCode()
+	}
+	run := func(args ...string) (stdout, stderr string, code int) {
+		t.Helper()
+		var out strings.Builder
+		stderr, code = runTo(&out, args...)
+		return out.String(), stderr, code
 	}
 	fails := func(wantErr string, wantCode int, args ...string) {
 		t.Helper()
@@ -118,13 +125,24 @@ echo '{"sessions":{"fix-login":{"blocks":[{"running":true,"records":[{"app":"cla
 	fails("cairn: no workers to wait for", 1, "wait", "--for", "5")
 	run("add", "worker devbox/fix-login")
 
+	unwritable, err := os.Open(filepath.Join(dir, "rex"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unwritable.Close()
+	if stderr, code := runTo(unwritable, "wait", "--for", "5"); code != 1 || !strings.Contains(stderr, "bad file descriptor") {
+		t.Errorf("unwritable stdout: exit %d, stderr %q", code, stderr)
+	}
+	if got := readTrail(t, newApp(home), "t"); strings.Contains(got, "acme/api#12") {
+		t.Errorf("recorded an outcome it could not print:\n%s", got)
+	}
+
 	want := `{"worker":"devbox/fix-login","host":"devbox","name":"fix-login","status":"done","message":"https://github.com/acme/api/pull/12 @ 3f2a1c9: green","since":"2026-12-01T10:30:00.5Z"}` + "\n"
 	if out, stderr, code := run("wait", "--for", "5"); out != want || code != 0 {
 		t.Fatalf("wait: exit %d, stdout %q, stderr %q", code, out, stderr)
 	}
-	b, err := os.ReadFile(filepath.Join(home, "trails", "t.md"))
-	if want := "# t\n\n- [ ] acme/api#12\n- [ ] worker devbox/fix-login\n\n## Notes\n"; err != nil || string(b) != want {
-		t.Errorf("trail:\n%s%v", b, err)
+	if got, want := readTrail(t, newApp(home), "t"), "# t\n\n- [ ] acme/api#12\n- [ ] worker devbox/fix-login\n\n## Notes\n"; got != want {
+		t.Errorf("trail:\n%s", got)
 	}
 	fails("cairn: nothing new within 1s", 124, "wait", "--for", "1")
 }

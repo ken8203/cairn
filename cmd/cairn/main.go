@@ -291,11 +291,7 @@ func run(app ui.App, args []string) error {
 		if err != nil {
 			return err
 		}
-		o, err := app.Workers.Wait(trails, name, limit)
-		if err != nil {
-			return err
-		}
-		return printJSON(o)
+		return app.Workers.Wait(trails, name, limit, func(o worker.Outcome) error { return printJSON(o) })
 	case "note":
 		name, err := trailOr()
 		if err != nil {
@@ -435,8 +431,8 @@ func printJSON(v any) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println(string(b))
-	return nil
+	_, err = fmt.Println(string(b))
+	return err
 }
 
 func showTarget(args []string) (target, dir string, explicit bool, err error) {

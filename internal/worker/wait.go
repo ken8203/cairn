@@ -115,10 +115,13 @@ func endKeys(worker string) []string {
 	}
 }
 
-func (c Cache) claim(trails trail.Store, name string, o Outcome) (claimed bool, err error) {
+func (c Cache) claim(trails trail.Store, name string, o Outcome, tell func(Outcome) error) (claimed bool, err error) {
 	err = c.editReported(name, func(keys []string) ([]string, error) {
 		n := len(keys)
 		if !slices.Contains(keys, o.key()) {
+			if err := tell(o); err != nil {
+				return nil, err
+			}
 			if err := o.record(trails, name); err != nil {
 				return nil, err
 			}
@@ -155,7 +158,7 @@ func (c Cache) reopen(name string, underway []trail.Worker) error {
 	})
 }
 
-func (c Cache) Wait(trails trail.Store, name string, limit time.Duration) (Outcome, error) {
+func (c Cache) Wait(trails trail.Store, name string, limit time.Duration, tell func(Outcome) error) error {
 	start := time.Now()
 	for {
 		var workers []trail.Worker
@@ -166,7 +169,7 @@ func (c Cache) Wait(trails trail.Store, name string, limit time.Duration) (Outco
 			}
 		}
 		if len(workers) == 0 {
-			return Outcome{}, errors.New("no workers to wait for")
+			return errors.New("no workers to wait for")
 		}
 		found := c.Refresh(true, workers)
 		var underway []trail.Worker
@@ -177,16 +180,13 @@ func (c Cache) Wait(trails trail.Store, name string, limit time.Duration) (Outco
 			}
 		}
 		if err := c.reopen(name, underway); err != nil {
-			return Outcome{}, err
+			return err
 		}
 		for _, w := range workers {
 			for _, o := range outcomes(w, found[w], time.Now()) {
-				claimed, err := c.claim(trails, name, o)
-				if err != nil {
-					return Outcome{}, err
-				}
-				if claimed {
-					return o, nil
+				claimed, err := c.claim(trails, name, o, tell)
+				if claimed || err != nil {
+					return err
 				}
 			}
 		}
@@ -194,7 +194,7 @@ func (c Cache) Wait(trails trail.Store, name string, limit time.Duration) (Outco
 		if limit > 0 {
 			left := limit - time.Since(start)
 			if left <= 0 {
-				return Outcome{}, fmt.Errorf("%w within %ds", ErrTimeout, int(limit.Seconds()))
+				return fmt.Errorf("%w within %ds", ErrTimeout, int(limit.Seconds()))
 			}
 			pause = min(pause, left)
 		}
