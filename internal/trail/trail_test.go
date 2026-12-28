@@ -1,11 +1,14 @@
 package trail
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -418,5 +421,35 @@ func TestRefs(t *testing.T) {
 	}
 	if got := Ref("https://github.com/o/r/pull/5"); got != "o/r#5" {
 		t.Errorf("Ref = %q", got)
+	}
+}
+
+func TestLockOutlivesRemoval(t *testing.T) {
+	file := filepath.Join(t.TempDir(), ".t.lock")
+	unlock, err := Lock(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waited := make(chan func(), 1)
+	go func() {
+		u, err := Lock(file)
+		if err != nil {
+			t.Error(err)
+		}
+		waited <- u
+	}()
+	time.Sleep(50 * time.Millisecond) // let it block on the file about to go
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	unlock()
+	defer (<-waited)()
+	f, err := os.OpenFile(file, os.O_RDWR|os.O_CREATE, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); !errors.Is(err, syscall.EWOULDBLOCK) {
+		t.Errorf("a later locker got in beside the waiter: %v", err)
 	}
 }

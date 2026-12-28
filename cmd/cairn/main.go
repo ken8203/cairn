@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"text/tabwriter"
 	"time"
 
 	"github.com/charmbracelet/x/term"
@@ -40,6 +41,10 @@ touches, and a worker started on another machine is a step on the trail that sta
   cairn show --pane <key> [--json] [--dir <path>]   read another pane without changing sessions
   cairn ls [--all]           every unfinished trail with its progress and next step;
                              --all adds the finished ones
+  cairn rm <name>... [--force]           remove trails, their notes included; --force
+                             removes one that isn't finished too
+  cairn rm --finished [--apply]          list the finished trails that can go; --apply
+                             removes them
   cairn use <name>           attach this session to a trail, creating it if needed;
                              a name starts with a letter or digit
   cairn add <step>...        append steps: owner/repo#n, a PR URL, free text, or
@@ -229,6 +234,8 @@ func run(app ui.App, args []string) error {
 		}
 	case "ls":
 		fmt.Print(app.List(slices.Contains(args[1:], "--all")))
+	case "rm":
+		return rmCmd(app, args[1:], sessions.Trail(key()))
 	case "use":
 		if err := enter(agent); err != nil {
 			return err
@@ -527,6 +534,132 @@ func pruneCmd(app ui.App, args []string) error {
 		return nil
 	}
 	return d.Prune(*name, *apply, os.Stdout)
+}
+
+const (
+	rmUsage       = "usage: cairn rm <name>... [--force] | cairn rm --finished [--apply]"
+	finishedGrace = 24 * time.Hour
+)
+
+func rmCmd(app ui.App, args []string, sessionTrail string) error {
+	var names []string
+	var finished, apply, force bool
+	for _, a := range args {
+		switch {
+		case a == "--finished":
+			finished = true
+		case a == "--apply":
+			apply = true
+		case a == "--force":
+			force = true
+		case strings.HasPrefix(a, "-"):
+			return errors.New(rmUsage)
+		default:
+			names = append(names, a)
+		}
+	}
+	if finished && (force || len(names) > 0) || !finished && (apply || len(names) == 0) {
+		return errors.New(rmUsage)
+	}
+	if finished {
+		return removeFinished(app, sessionTrail, apply)
+	}
+	return removeNamed(app, names, force)
+}
+
+func refreshPRs(app ui.App, names []string) {
+	var urls []string
+	for _, name := range names {
+		urls = append(urls, app.Sessions.Trails.URLs(name)...)
+	}
+	app.Cache.Refresh(false, urls)
+	// A closed PR may be open again since it was cached, and removal can't be undone.
+	app.Cache.Refresh(true, slices.DeleteFunc(urls, func(u string) bool { return app.Cache.Info(u).State != "CLOSED" }))
+}
+
+func remove(app ui.App, name string, check func(trail.Content) error) error {
+	return app.Sessions.Remove(name, check, func(name string) error {
+		return asks(app.Sessions.Dir).Clear(name, func() []trail.Question { return nil })
+	})
+}
+
+func removeNamed(app ui.App, names []string, force bool) error {
+	if !force {
+		refreshPRs(app, names)
+	}
+	var errs []error
+	for _, name := range names {
+		err := remove(app, name, func(c trail.Content) error {
+			if left := app.Left(c); !force && left != "" {
+				return fmt.Errorf("%s: not finished, left: %s (--force removes it anyway)", name, left)
+			}
+			return nil
+		})
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		fmt.Println("removed", name)
+	}
+	return errors.Join(errs...)
+}
+
+func removeFinished(app ui.App, sessionTrail string, apply bool) error {
+	trails := app.Sessions.Trails
+	names := slices.DeleteFunc(trails.Names(), func(n string) bool { return !trail.ValidName(n) })
+	refreshPRs(app, names)
+	reasonToKeep := func(name string) string {
+		if name == sessionTrail {
+			return "this session's trail"
+		}
+		if fi, err := os.Stat(trails.File(name)); err == nil && time.Since(fi.ModTime()) < finishedGrace {
+			return "changed in the last day"
+		}
+		return ""
+	}
+	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	var errs []error
+	removed := 0
+	for _, name := range names {
+		c := trails.Read(name)
+		if app.Left(c) != "" {
+			continue
+		}
+		steps := len(c.Steps)
+		reason := reasonToKeep(name)
+		if reason == "" && apply {
+			stays := errors.New("stays")
+			err := remove(app, name, func(c trail.Content) error {
+				steps = len(c.Steps)
+				if left := app.Left(c); left != "" {
+					reason = "no longer finished, left: " + left
+				} else {
+					reason = reasonToKeep(name)
+				}
+				if reason != "" {
+					return stays
+				}
+				return nil
+			})
+			if err != nil && !errors.Is(err, stays) {
+				errs = append(errs, err)
+				continue
+			}
+		}
+		if reason != "" {
+			fmt.Fprintf(tw, "keep\t%s\t%s\n", name, reason)
+			continue
+		}
+		removed++
+		fmt.Fprintf(tw, "remove\t%s\t%d/%d steps done\n", name, steps, steps)
+	}
+	errs = append(errs, tw.Flush())
+	summary := "%d to remove; run again with --apply\n"
+	if apply {
+		summary = "removed %d\n"
+	}
+	fmt.Printf(summary, removed)
+	return errors.Join(errs...)
 }
 
 func setupMachineCmd(config string, args []string) error {

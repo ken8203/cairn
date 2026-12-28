@@ -89,6 +89,7 @@ that trail, and joins it with `cairn use <name>`. When you do want a hand on the
 cairn                  this session's trail, else this folder's, and the PRs it touched
 cairn ls [--all]       unfinished trails, or all, with their progress and next step
 cairn use <name>       attach this session to a trail, creating it if needed
+cairn rm <name>...     remove trails; `--finished --apply` removes the finished ones
 cairn add <step>...    append steps: owner/repo#n, a PR URL, free text, or
                        "worker <host>/<name>"
 cairn link <step> <pr> turn a free-text step into that PR once it's open
