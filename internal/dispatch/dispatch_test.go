@@ -495,6 +495,42 @@ func TestFollowup(t *testing.T) {
 	}
 }
 
+func TestTurnHeldAtPrompt(t *testing.T) {
+	f := newFixture(t, devbox)
+	f.write("trails/chain.md", "# chain\n\n## Notes\n")
+	review := f.write("review-1.md", "tighten\n")
+	want := "fix is held at a prompt; look with `cairn worker read fix`, or show it to the user with `cairn worker open fix`"
+	held := agent("working", 1)
+	held.Held = true
+	f.agents = []Agent{held}
+	for name, turn := range map[string]func() (string, error){
+		"reply":    func() (string, error) { return f.Reply("devbox", "fix", "yes", "chain") },
+		"followup": func() (string, error) { return f.Followup("devbox", "fix", review) },
+	} {
+		if _, err := turn(); err == nil || err.Error() != want {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if log := f.read("ssh.log"); strings.Contains(log, "clear") {
+		t.Errorf("cleared the signal: %q", log)
+	}
+	if _, notes := f.Trails.Load("chain"); len(f.calls) > 0 || len(notes) > 0 {
+		t.Errorf("sent %q, noted %q", f.calls, notes)
+	}
+
+	f.agents = []Agent{agent("working", 1), held}
+	if _, err := f.Reply("devbox", "fix", "yes", ""); err == nil || err.Error() != want || len(f.calls) > 0 {
+		t.Errorf("held before the send: %v, sent %q", err, f.calls)
+	}
+
+	for name, state := range map[string]string{"asked, then ended its turn": "idle", "still working": "working"} {
+		f.agents, f.calls = []Agent{agent(state, 1), agent(state, 1), agent("working", 2)}, nil
+		if _, err := f.Reply("devbox", "fix", "main", ""); err != nil || len(f.calls) != 1 {
+			t.Errorf("%s: %v, sent %q", name, err, f.calls)
+		}
+	}
+}
+
 func TestRead(t *testing.T) {
 	f := newFixture(t, devbox)
 	var lines []string

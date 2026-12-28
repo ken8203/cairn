@@ -62,6 +62,7 @@ type Agent struct {
 	PID            int
 	State          string
 	Since          time.Time
+	Held           bool
 }
 
 type Dispatcher struct {
@@ -389,6 +390,8 @@ func (d Dispatcher) running(m machine.Checked, task string) (Agent, error) {
 		return agent, noWorker(task, m.Name)
 	case agent.PID == 0:
 		return agent, exited(task)
+	case agent.Held:
+		return agent, fmt.Errorf("%s is held at a prompt; look with `cairn worker read %[1]s`, or show it to the user with `cairn worker open %[1]s`", task)
 	}
 	return agent, nil
 }

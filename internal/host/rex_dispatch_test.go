@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -80,8 +81,15 @@ func TestRexWorkerAgent(t *testing.T) {
 	}
 	windows := `"windows":[{"label":"shell","focused_block_id":"block:other"},{"label":"delegate 2","focused_block_id":"block:agent"},{"label":"delegate","focused_block_id":"block:other"}]`
 	agent := func(running, records string) string {
-		return `{"sessions":{"fix":{` + windows + `,"blocks":[{"block_id":"block:other","running":true,"pid":1},{"session_id":"session:s1","block_id":"block:agent","pid":42,"running":` + running + `,"records":[` + records + `]}]}}}`
+		return `{"sessions":{"fix":{` + windows + `,"blocks":[{"block_id":"block:other","running":true,"pid":1},{"session_id":"session:s1","block_id":"block:agent","pid":42,"running":` + running + `,"processes":[{"pid":42,"name":"claude"}],"records":[` + records + `]}]}}}`
 	}
+	blockedBy := func(app string, pid int) string {
+		return strings.TrimSuffix(report(app, "blocked", 1), "}") + `,"owner":{"pid":` + strconv.Itoa(pid) + `,"name":"claude"}}`
+	}
+	working := report("claude-code", "working", 2)
+	busy := RexAgent{Session: "session:s1", Block: "block:agent", PID: 42, State: "working", Since: at(2)}
+	held := busy
+	held.Held = true
 	records := report("claude-code", "idle", 2) + "," + report("claude-code", "working", 1) + "," + report("delegate", "done", 3)
 	want := RexAgent{Session: "session:s1", Block: "block:agent", PID: 42, State: "idle", Since: at(2)}
 	ended := want
@@ -93,6 +101,10 @@ func TestRexWorkerAgent(t *testing.T) {
 	}{
 		{"the newest report that isn't its signal", agent("true", records), want, true},
 		{"an ended program", agent("false", records), ended, true},
+		{"blocked before a newer report", agent("true", blockedBy("claude-code", 42)+","+working), held, true},
+		{"blocked with no owner known", agent("true", report("claude-code", "blocked", 1)+","+working), held, true},
+		{"blocked by a program that has ended", agent("true", blockedBy("claude-code", 7)+","+working), busy, true},
+		{"blocked only in its signal and cairn's own", agent("true", blockedBy("delegate", 42)+","+blockedBy("cairn", 42)+","+working), busy, true},
 		{"no report yet", agent("true", ""), RexAgent{Session: "session:s1", Block: "block:agent", PID: 42}, true},
 		{"no session", `{"sessions":{}}`, RexAgent{}, false},
 		{"no worker window", `{"sessions":{"fix":{"windows":[{"label":"shell"}],"blocks":[]}}}`, RexAgent{}, false},
