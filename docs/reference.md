@@ -368,9 +368,12 @@ Every `[[machines]]` entry counts as `running`. cairn asks all the running machi
   counts it.
 
 `cairn __machine <op>` is cairn talking to cairn, one JSON line an op: `version` prints
-`{"protocol":4}` and `load` prints `{"os","cpus","load1","mem_used","mem_total"}`. cairn
-asks for the version first. When the machine's is older it reports
-`upgrade cairn on <machine>`, and when it is newer, `upgrade cairn here`. The ops
+`{"protocol":4,"version":"0.2.0"}`, its protocol and what `cairn version` prints there, and
+`load` prints `{"os","cpus","load1","mem_used","mem_total"}`. cairn asks for the version
+first. When the machine's protocol is older it reports `upgrade cairn on <machine>`, and
+when it is newer, `upgrade cairn here`. A field added to an answer leaves the protocol as
+it is. The listing takes the machine's cairn version from the answer it asks for before
+load, so a machine whose pool gave its load isn't asked and its version is unknown. The ops
 [`cairn worker`](#dispatching-workers) uses, `prepare`, `mailbox`, `put`, `clear`, `has`,
 `collect` and `clean`, those of [`cairn prune`](#pruning), `scan` and `prune`, and
 [setup](#setting-up-a-machine)'s `survey`, `pack`, `unpack`, `clone`, `trust` and `tools`,
@@ -381,29 +384,42 @@ line of input.
 ### Output
 
 ```
-NAME      SOURCE  STATE    REX  CPU  LOAD1  MEMORY      AGENTS  BUSY
-mac-mini  static  running  ok   10   1.50   18.2/32.0G  2       1
-cloud-a   cloud   running  ok   8    2.10   12.0/31.2G  0       0
-cloud-b   cloud   stopped  -    -    -      -           -       -
+NAME      SOURCE  STATE    REX  CPU  LOAD1  MEMORY      AGENTS  BUSY  VERSION
+mac-mini  static  running  ok   10   1.50   18.2/32.0G  2       1     0.2.0
+devbox    static  running  ok   8    2.10   12.0/31.2G  0       0     0.1.0
+cloud-b   cloud   stopped  -    -    -      -           -       -     -
+
+devbox: runs cairn 0.1.0, this cairn 0.2.0
 ```
 
 `REX` is `ok`, or `down` when a running machine's server doesn't answer. `MEMORY` is used
-and total in GiB. Under the table comes a line for each thing that went wrong, as
-`cloud-a: upgrade cairn on cloud-a`. The command still exits 0; it fails only on a config
-it can't read.
+and total in GiB. `VERSION` is what `cairn version` prints on the machine, `-` when cairn
+couldn't learn it: the machine wasn't asked or didn't answer, or its cairn is too old to
+say. Under the table comes a line for each thing that went wrong, as
+`cloud-a: upgrade cairn on cloud-a`, and one for each machine whose version isn't this
+cairn's. The command still exits 0; it fails only on a config it can't read.
+
+The two versions are compared as strings. A release reads as `0.2.0`, and a build from a
+checkout past a release as a pseudo-version naming its commit, as
+`0.2.1-0.20261228063504-761f56ef0e4d`, so builds of two commits differ. Builds of one
+commit with different uncommitted changes both end in `+dirty` and read alike, as do two
+`(devel)` builds, which carry no commit. A checkout without the release tags names the same
+commit differently, so its build reads as another version.
 
 `--json` prints the same as an array, `[]` without machines:
 
 ```json
-[{"name":"mac-mini","source":"static","state":"running","ssh":"mac-mini","rex":"mac-mini",
-  "load":{"os":"darwin","cpus":10,"load1":1.5,"mem_used":19542101197,"mem_total":34359738368},
-  "agents":{"total":2,"busy":1}}]
+[{"name":"devbox","source":"static","state":"running","ssh":"devbox","rex":"devbox",
+  "load":{"os":"linux","cpus":8,"load1":2.1,"mem_used":12884901888,"mem_total":33554432000},
+  "agents":{"total":0,"busy":0},"version":"0.1.0","version_differs":true}]
 ```
 
 - `source` is `static` or the pool's name; `state` is `running`, `error`, or the pool's word.
 - `ssh` and `rex` are how cairn reaches the machine; a failed pool's row has neither.
 - `agents` is there only when the machine's Rex answered.
 - `load` is there when known; `os` is left out of a pool's own numbers.
+- `version` is there when the machine's cairn said it; `version_differs` is `true` when it
+  isn't this cairn's, and left out otherwise.
 - `wake` is the pool's; `errors` is a list of what went wrong. Both are left out when empty.
 
 Fields may be added; existing ones keep their meaning.

@@ -38,7 +38,8 @@ cairn ask "<question>" show the user a question only they can answer
 cairn ask --done "<question>"
                        close it, by its text or a part only it has
 cairn machines [--json]
-                       the machines config.toml names: which are up, how loaded and busy
+                       the machines config.toml names: which are up, how loaded and busy,
+                       and which cairn each runs
 cairn worker start|read|followup|reply|signal
                        run workers on those machines: `cairn skills get dispatch`
 cairn prune [--apply]  sweep what finished tasks left there (same guide)

@@ -36,9 +36,12 @@ type Machine struct {
 	Wake   string `json:"wake,omitempty"`
 	Load   *Load  `json:"load,omitzero"`
 	// Agents is nil unless the machine's Rex answered.
-	Agents   *Agents  `json:"agents,omitzero"`
-	Errors   []string `json:"errors,omitempty"`
-	Settings `json:"-"`
+	Agents *Agents `json:"agents,omitzero"`
+	// Version is empty unless the machine's cairn was asked and said.
+	Version        string   `json:"version,omitempty"`
+	VersionDiffers bool     `json:"version_differs,omitzero"`
+	Errors         []string `json:"errors,omitempty"`
+	Settings       `json:"-"`
 }
 
 type Agents struct {
@@ -168,6 +171,16 @@ func (m *Machine) probe(agents func(server string) (total, busy int, err error))
 	}
 }
 
+func Compare(ms []Machine, ownVersion string) {
+	for i := range ms {
+		ms[i].VersionDiffers = ms[i].differs(ownVersion)
+	}
+}
+
+func (m Machine) differs(ownVersion string) bool {
+	return m.Version != "" && m.Version != ownVersion
+}
+
 // Pick is the running machine best placed for a new worker: the fewest busy agents, then
 // the lowest load per CPU, then the most free memory, among those whose cairn speaks this
 // protocol.
@@ -233,9 +246,9 @@ func Find(ms []Machine, name string) (Machine, error) {
 	return Machine{}, fmt.Errorf("no machine %q in config.toml%s", name, strings.Join(failures, ""))
 }
 
-func Write(w io.Writer, ms []Machine) error {
+func Write(w io.Writer, ms []Machine, ownVersion string) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "NAME\tSOURCE\tSTATE\tREX\tCPU\tLOAD1\tMEMORY\tAGENTS\tBUSY")
+	fmt.Fprintln(tw, "NAME\tSOURCE\tSTATE\tREX\tCPU\tLOAD1\tMEMORY\tAGENTS\tBUSY\tVERSION")
 	for _, m := range ms {
 		rex, cpus, load1, memory, agents, busy := "-", "-", "-", "-", "-", "-"
 		if m.Agents != nil {
@@ -247,14 +260,19 @@ func Write(w io.Writer, ms []Machine) error {
 			cpus, load1 = strconv.Itoa(l.CPUs), strconv.FormatFloat(l.Load1, 'f', 2, 64)
 			memory = fmt.Sprintf("%.1f/%.1fG", gib(l.MemUsed), gib(l.MemTotal))
 		}
-		fmt.Fprintln(tw, strings.Join([]string{m.Name, m.Source, m.State, rex, cpus, load1, memory, agents, busy}, "\t"))
+		version := cmp.Or(m.Version, "-")
+		fmt.Fprintln(tw, strings.Join([]string{m.Name, m.Source, m.State, rex, cpus, load1, memory, agents, busy, version}, "\t"))
 	}
 	if err := tw.Flush(); err != nil {
 		return err
 	}
 	gap := "\n"
 	for _, m := range ms {
-		for _, e := range m.Errors {
+		notes := m.Errors
+		if m.differs(ownVersion) {
+			notes = append(slices.Clip(notes), fmt.Sprintf("runs cairn %s, this cairn %s", m.Version, ownVersion))
+		}
+		for _, e := range notes {
 			if _, err := fmt.Fprintf(w, "%s%s: %s\n", gap, m.Name, e); err != nil {
 				return err
 			}

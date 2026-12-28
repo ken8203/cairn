@@ -69,7 +69,7 @@ func TestUnpackRefuses(t *testing.T) {
 		"a device":                       {{Name: ".config/tool/null", Typeflag: tar.TypeChar}},
 	} {
 		dir, outside := home(t)
-		err := Serve([]string{"unpack"}, stream(t, head, headers...), &bytes.Buffer{})
+		err := Serve("", []string{"unpack"}, stream(t, head, headers...), &bytes.Buffer{})
 		if err == nil || !strings.HasPrefix(err.Error(), "refused ") {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -84,10 +84,10 @@ func TestUnpackRefuses(t *testing.T) {
 
 	home(t)
 	for _, head := range []string{`{"paths":["/etc"]}`, `{"paths":["../up"]}`, `{"paths":["a/../.."]}`, `{"paths":["."]}`, `{"paths":["~/.netrc"]}`} {
-		if err := Serve([]string{"unpack"}, stream(t, head), &bytes.Buffer{}); err == nil || !strings.HasPrefix(err.Error(), "login ") {
+		if err := Serve("", []string{"unpack"}, stream(t, head), &bytes.Buffer{}); err == nil || !strings.HasPrefix(err.Error(), "login ") {
 			t.Errorf("%s: %v", head, err)
 		}
-		if err := Serve([]string{"pack"}, strings.NewReader(head), &bytes.Buffer{}); err == nil || !strings.HasPrefix(err.Error(), "login ") {
+		if err := Serve("", []string{"pack"}, strings.NewReader(head), &bytes.Buffer{}); err == nil || !strings.HasPrefix(err.Error(), "login ") {
 			t.Errorf("pack %s: %v", head, err)
 		}
 	}
@@ -112,7 +112,7 @@ func TestUnpackIntoLinks(t *testing.T) {
 			tar.Header{Name: ".config/tool/key", Mode: 0o400},
 			tar.Header{Name: ".config/tool/current", Typeflag: tar.TypeSymlink, Linkname: "key"},
 			tar.Header{Name: ".netrc"})
-		if err := Serve([]string{"unpack"}, in, &bytes.Buffer{}); err != nil {
+		if err := Serve("", []string{"unpack"}, in, &bytes.Buffer{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -136,7 +136,7 @@ func TestUnpackFolderTurnedLink(t *testing.T) {
 	in := stream(t, `{"paths":[".config/tool"]}`,
 		tar.Header{Name: ".config/tool/d", Typeflag: tar.TypeDir, Mode: 0o777},
 		tar.Header{Name: ".config/tool/d", Typeflag: tar.TypeSymlink, Linkname: "../../../outside"})
-	if err := Serve([]string{"unpack"}, in, &bytes.Buffer{}); err != nil {
+	if err := Serve("", []string{"unpack"}, in, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	if fi, err := os.Stat(outside); err != nil || fi.Mode().Perm() != 0o755 {
@@ -157,7 +157,7 @@ func TestPackLeavesOutOnlyTheLogs(t *testing.T) {
 		}
 	}
 	var out bytes.Buffer
-	if err := Serve([]string{"pack"}, strings.NewReader(`{"paths":[".config/gcloud"]}`), &out); err != nil {
+	if err := Serve("", []string{"pack"}, strings.NewReader(`{"paths":[".config/gcloud"]}`), &out); err != nil {
 		t.Fatal(err)
 	}
 	var names []string
