@@ -601,6 +601,14 @@ round's. They wait up to 30 seconds for the agent's next report, and print its s
 `{"status":"working"}`. A worker that has exited is an error to these two, and one whose
 session is gone to all three: `no worker <task> on <machine>`.
 
+A worker is held at a prompt of its own, such as a permission or login prompt, while any
+report on its agent's terminal is `blocked`, however old. Its signal, cairn's own reports and
+those of programs that have ended don't count. The text would answer the prompt, so
+`followup` and `reply` refuse a held worker and type nothing into it: look with `read`, or
+show it to the user with `open`. A worker that asked with
+[`cairn worker signal blocked`](#signalling) and ended its turn is not held, and takes a
+`reply`.
+
 ### Collecting
 
 `collect` copies `REPORT.md` and `.task.json` from the mailbox into `<local-dir>`, which it

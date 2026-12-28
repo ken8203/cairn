@@ -20,6 +20,7 @@ type RexAgent struct {
 	PID            int
 	State          string
 	Since          time.Time
+	Held           bool
 }
 
 // rexOn runs a rex command against another server. The caller's own REX_SESSION and
@@ -161,7 +162,8 @@ func RexOpen(server, session string) error {
 
 // RexWorkerAgent finds the agent of the worker in the session labelled name: the focused
 // block of its first worker window. Its state is the newest report that isn't of the app
-// named ignore, which the worker signals its outcome as.
+// named ignore, which the worker signals its outcome as. It is held while any of those
+// reports whose program is still there is blocked: Claude Code keeps several on one terminal.
 func RexWorkerAgent(server, name, ignore string) (RexAgent, bool, error) {
 	sessions, err := rexSessions(server, name)
 	if err != nil {
@@ -182,8 +184,14 @@ func RexWorkerAgent(server, name, ignore string) (RexAgent, bool, error) {
 		agent.PID = t.PID
 	}
 	for _, r := range t.Records {
-		if r.App != ignore && r.Since.After(agent.Since) {
+		if r.App == ignore {
+			continue
+		}
+		if r.Since.After(agent.Since) {
 			agent.State, agent.Since = r.State, r.Since
+		}
+		if r.State == "blocked" && (r.Owner == nil || slices.Contains(t.Processes, *r.Owner)) {
+			agent.Held = true
 		}
 	}
 	return agent, true, nil
