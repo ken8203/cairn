@@ -219,6 +219,15 @@ unticked worker step, at the start or later, `no workers to wait for`, so a loop
 ends. With `--for <seconds>` it gives up after that long: exit 124, and
 `cairn: nothing new within 30s` on stderr.
 
+It also ends, with exit 1, once nothing more can come: every unticked worker has delivered
+(a `done` report with a message), `exited` or `gone`, and all their outcomes are reported.
+Stderr names each, as
+`cairn: no worker is underway: devbox/checkout-ios done, devbox/flag-research exited`.
+Any other worker may still have news, as when you answer it in Rex, so `cairn wait` keeps
+waiting on it, and on a delivered one that is `blocked` or `error` again. A delivered one
+that is `working` doesn't hold it, since an agent still works for a moment after it
+reports, and a job it leaves running keeps it so.
+
 | `status` | When |
 | --- | --- |
 | `done` | a report in state `done` with a message |
@@ -227,23 +236,34 @@ ends. With `--for <seconds>` it gives up after that long: exit 124, and
 | `error` | an `error` report |
 | `exited` | the session's programs have ended |
 | `gone` | no session has that label |
-| `stalled` | the worker's [status](#workers) is `done` without a message, or `idle`, from a report 15 minutes old |
+| `stalled` | the worker's [status](#workers) is `done` without a message, or `idle`, from a report 5 minutes old |
+| `stalled` | the status is `working` from a report 60 minutes old |
+| `unreachable` | the status has been `unknown` for 5 minutes without a break |
 
-A host that can't be reached is no outcome; `cairn wait` keeps asking. The reports are
+Each report restarts those times, so an agent that reports as it goes, as Claude Code does
+at each tool call, is `stalled` while `working` only when one step holds it that long. An
+outage starts when cairn first gets no answer for the worker and ends with any other
+answer; `cairn wait` keeps asking meanwhile, and reports each outage once. The reports are
 those of the session's running terminals, and the `done` and `error` ones left behind by
 programs that have ended, so a worker's last word survives its exit. cairn knows nothing
 of the program that made them.
 
 `worker` is `<host>/<name>`, as on the step. `message` and `kind` (`permission`,
 `question` or `auth`) are the report's, with control characters removed, and `since` is
-when it arrived on the host, which the 30 seconds and 15 minutes count from. Each of the
-three is left out when empty, as all are for `exited` and `gone`.
+when it arrived on the host, which the 30 seconds, 5 and 60 minutes count from; for
+`unreachable` it is when the outage began. Each of the three is left out when empty:
+`exited` and `gone` have none of them, and `unreachable` only `since`.
 
 An outcome is reported once per trail, whichever wait or session sees it: cairn keeps the
-worker, status and `since` of each in `cache/reported/<trail>.json`. A worker that
-reports again, as after another round of work, does so at a new time. `exited` and `gone`
-have none, so each is reported once, and again only if `cairn wait` has since seen the
-session back.
+worker, status and `since` of each in `cache/reported/<trail>.json`. It is printed before it
+is recorded there or on the trail, so a wait that dies in between, or can't write its
+output, may leave it to be reported twice but never loses it. An outcome goes to whichever
+session's wait sees it first, so join a trail with `cairn use` to take its work over, not
+for two coordinators to work it at once.
+
+A worker that reports again, as after another round of work, does so at a new time.
+`exited` and `gone` have none, so each is reported once, and again only if `cairn wait` has
+since seen the session back.
 
 A worker whose `done` or `partial` has been reported has delivered, so its `exited` and
 `gone` are not reported at all, as when its host reboots while its PR waits for review;
@@ -255,9 +275,9 @@ reported.
 
 Reporting an outcome records it on the trail:
 
-- a `done` or `partial` whose message starts with a GitHub PR URL adds that PR, ahead of
-  the first unticked free-text or worker step, unless the trail has it (GitHub isn't asked
-  about it first);
+- a `done` or `partial` whose message starts with GitHub PR URLs, separated by spaces or
+  commas, adds those PRs in that order, ahead of the first unticked free-text or worker
+  step, leaving out any the trail has (GitHub isn't asked about them first);
 - a `blocked` with a message appends the note `<name> asks: <message>`.
 
 Nothing else is recorded, and the worker step is not ticked: `cairn done <host>/<name>`

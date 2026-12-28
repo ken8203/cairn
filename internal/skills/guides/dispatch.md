@@ -30,7 +30,9 @@ It prints `{"machine","cwd","trail","status"}` once the worker has taken up its 
 ## Wait for it
 
 Run `cairn wait` in the background (Claude Code: `run_in_background`), handle the outcome
-it prints, then run it again while a worker step is unticked.
+it prints, then run it again while a worker step is unticked. It fails with `no worker is
+underway` when every unticked worker has delivered or ended and you have been told:
+collect, clean or tick them.
 
 | `status` | Do |
 |---|---|
@@ -38,6 +40,7 @@ it prints, then run it again while a worker step is unticked.
 | `partial` | read what is left and decide |
 | `blocked`, `kind` `question` | answer with `cairn worker reply`, or ask the user |
 | `blocked` otherwise, `error`, `exited`, `gone`, `stalled` | `cairn worker read` it, then decide |
+| `unreachable` | run `cairn machines` and wake the machine with the command it shows, or tell the user |
 
 ## Talk to it
 
@@ -121,7 +124,8 @@ on, run `cairn worker signal blocked "<the question>"` and end your turn; the an
 arrives as your next turn. Signal again after every turn that finishes or blocks.
 ```
 
-A worker that never signals only shows as `stalled`, 15 minutes after its turn ends.
+A worker that never signals only shows as `stalled`: 5 minutes after its turn ends, or,
+while something it left running keeps it `working`, after 60 minutes without a report.
 
 ## Add a machine
 
@@ -153,7 +157,8 @@ line and its fix on to the user, and run it again once they are fixed.
   free for a new task afterwards, on another trail.
 - `cairn` must be on the `PATH` of the worker's shell for `signal` to run; if it isn't
   there, write its full path in the brief.
-- A `done` or `partial` message that starts with a PR URL puts the PR on your trail.
+- A `done` or `partial` message that starts with PR URLs, separated by spaces or commas, puts
+  those PRs on your trail.
 - `[agents.<kind>]` in `config.toml` sets an agent's arguments, with `{model}` and
   `{effort}`; `[dispatch] prompt` sets the first turn, with `{brief}`. `claude` and `codex`
   are built in.

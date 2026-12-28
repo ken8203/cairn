@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/ken8203/cairn/internal/trail"
@@ -16,10 +17,17 @@ const (
 	pollEvery = 5 * time.Second
 	// A permission UI may resolve its own block at once, as Claude Code's auto mode does.
 	blockedAfter = 30 * time.Second
-	stalledAfter = 15 * time.Minute
+	stalledAfter = 5 * time.Minute
+	// Claude Code reports working again as each tool call starts and ends, so a turn gets
+	// this old only inside one step.
+	workingAfter     = 60 * time.Minute
+	unreachableAfter = 5 * time.Minute
 )
 
-var ErrTimeout = errors.New("nothing new")
+var (
+	ErrTimeout      = errors.New("nothing new")
+	errNoneUnderway = errors.New("no worker is underway")
+)
 
 type Outcome struct {
 	Worker  string    `json:"worker"`
@@ -31,7 +39,39 @@ type Outcome struct {
 	Since   time.Time `json:"since,omitzero"`
 }
 
-func (r Report) delivers() bool { return r.State == "done" && r.Message != "" }
+func (r Report) delivery() string {
+	switch {
+	case r.State != "done" || r.Message == "":
+		return ""
+	case r.Title == "partial":
+		return "partial"
+	}
+	return "done"
+}
+
+func (s Status) ended() bool { return s.State == "exited" || s.State == "gone" }
+
+func (s Status) finished() string {
+	for _, r := range s.Reports {
+		if d := r.delivery(); d != "" {
+			return d
+		}
+	}
+	if s.ended() {
+		return s.State
+	}
+	return ""
+}
+
+func (s Status) lastReport() time.Time {
+	at := s.Since
+	for _, r := range s.Reports {
+		if r.State == s.State && r.Since.After(at) {
+			at = r.Since
+		}
+	}
+	return at
+}
 
 func outcomes(w trail.Worker, s Status, now time.Time) []Outcome {
 	var out []Outcome
@@ -42,13 +82,9 @@ func outcomes(w trail.Worker, s Status, now time.Time) []Outcome {
 		})
 	}
 	for _, r := range s.Reports {
-		switch {
-		case r.delivers():
-			if r.Title == "partial" {
-				add("partial", r)
-			} else {
-				add("done", r)
-			}
+		switch delivery := r.delivery(); {
+		case delivery != "":
+			add(delivery, r)
 		case r.State == "error":
 			add("error", r)
 		case r.State == "blocked" && (r.Kind == "question" || now.Sub(r.Since) >= blockedAfter):
@@ -56,11 +92,18 @@ func outcomes(w trail.Worker, s Status, now time.Time) []Outcome {
 		}
 	}
 	quiet := s.State == "idle" || s.State == "done" && s.Message == ""
+	since := s.lastReport()
+	var stood time.Duration
+	if !since.IsZero() {
+		stood = now.Sub(since)
+	}
 	switch {
-	case s.State == "exited" || s.State == "gone":
+	case s.ended():
 		add(s.State, Report{})
-	case quiet && !s.Since.IsZero() && now.Sub(s.Since) >= stalledAfter:
-		add("stalled", Report{Message: s.Message, Since: s.Since})
+	case s.State == Unknown && stood >= unreachableAfter:
+		add("unreachable", Report{Since: since})
+	case quiet && stood >= stalledAfter, s.State == "working" && stood >= workingAfter:
+		add("stalled", Report{Message: s.Message, Since: since})
 	}
 	return out
 }
@@ -72,8 +115,8 @@ func (o Outcome) key() string {
 func (o Outcome) record(trails trail.Store, name string) error {
 	switch o.Status {
 	case "done", "partial":
-		if url := trail.LeadingURL(o.Message); url != "" {
-			return trails.Add(name, true, url)
+		if urls := trail.LeadingURLs(o.Message); len(urls) > 0 {
+			return trails.Add(name, true, urls...)
 		}
 	case "blocked":
 		if o.Message != "" {
@@ -115,10 +158,13 @@ func endKeys(worker string) []string {
 	}
 }
 
-func (c Cache) claim(trails trail.Store, name string, o Outcome) (claimed bool, err error) {
+func (c Cache) claim(trails trail.Store, name string, o Outcome, tell func(Outcome) error) (claimed bool, err error) {
 	err = c.editReported(name, func(keys []string) ([]string, error) {
 		n := len(keys)
 		if !slices.Contains(keys, o.key()) {
+			if err := tell(o); err != nil {
+				return nil, err
+			}
 			if err := o.record(trails, name); err != nil {
 				return nil, err
 			}
@@ -155,7 +201,7 @@ func (c Cache) reopen(name string, underway []trail.Worker) error {
 	})
 }
 
-func (c Cache) Wait(trails trail.Store, name string, limit time.Duration) (Outcome, error) {
+func (c Cache) Wait(trails trail.Store, name string, limit time.Duration, tell func(Outcome) error) error {
 	start := time.Now()
 	for {
 		var workers []trail.Worker
@@ -166,35 +212,41 @@ func (c Cache) Wait(trails trail.Store, name string, limit time.Duration) (Outco
 			}
 		}
 		if len(workers) == 0 {
-			return Outcome{}, errors.New("no workers to wait for")
+			return errors.New("no workers to wait for")
 		}
 		found := c.Refresh(true, workers)
 		var underway []trail.Worker
+		var finished []string
 		for _, w := range workers {
 			s := found[w]
-			if s.State != Unknown && s.State != "exited" && s.State != "gone" && !slices.ContainsFunc(s.Reports, Report.delivers) {
-				underway = append(underway, w)
+			switch how := s.finished(); {
+			case how == "":
+				if s.State != Unknown {
+					underway = append(underway, w)
+				}
+			case s.State != "blocked" && s.State != "error":
+				finished = append(finished, w.String()+" "+how)
 			}
 		}
 		if err := c.reopen(name, underway); err != nil {
-			return Outcome{}, err
+			return err
 		}
 		for _, w := range workers {
 			for _, o := range outcomes(w, found[w], time.Now()) {
-				claimed, err := c.claim(trails, name, o)
-				if err != nil {
-					return Outcome{}, err
-				}
-				if claimed {
-					return o, nil
+				claimed, err := c.claim(trails, name, o, tell)
+				if claimed || err != nil {
+					return err
 				}
 			}
+		}
+		if len(finished) == len(workers) {
+			return fmt.Errorf("%w: %s", errNoneUnderway, strings.Join(finished, ", "))
 		}
 		pause := pollEvery
 		if limit > 0 {
 			left := limit - time.Since(start)
 			if left <= 0 {
-				return Outcome{}, fmt.Errorf("%w within %ds", ErrTimeout, int(limit.Seconds()))
+				return fmt.Errorf("%w within %ds", ErrTimeout, int(limit.Seconds()))
 			}
 			pause = min(pause, left)
 		}

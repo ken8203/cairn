@@ -59,6 +59,23 @@ func waiter(t *testing.T, content string) (Cache, trail.Store, *fakeHosts) {
 
 const oneWorker = "# t\n\n- [ ] worker devbox/a\n\n## Notes\n"
 
+func next(c Cache, trails trail.Store, limit time.Duration) (got Outcome, err error) {
+	err = c.Wait(trails, "t", limit, func(o Outcome) error {
+		got = o
+		return nil
+	})
+	return got, err
+}
+
+func peek(t *testing.T, c Cache, trails trail.Store, limit time.Duration) Outcome {
+	t.Helper()
+	o, err := next(c, trails, limit)
+	if err != nil && !errors.Is(err, ErrTimeout) && !errors.Is(err, errNoneUnderway) {
+		t.Fatal(err)
+	}
+	return o
+}
+
 func reporting(r Report) Status {
 	return Status{State: r.State, Message: r.Message, Since: r.Since, Reports: []Report{r}}
 }
@@ -97,16 +114,25 @@ func TestWaitOutcomes(t *testing.T) {
 			Outcome{Status: "gone"}, 0},
 		{"a turn ended without a message", func(now time.Time) Status {
 			return reporting(Report{State: "done", Since: now})
-		}, Outcome{Status: "stalled"}, 15 * time.Minute},
+		}, Outcome{Status: "stalled"}, 5 * time.Minute},
 		{"idle", func(now time.Time) Status {
 			return reporting(Report{State: "idle", Since: now})
-		}, Outcome{Status: "stalled"}, 15 * time.Minute},
-		{"working, however long", func(now time.Time) Status {
-			return reporting(Report{State: "working", Since: now.Add(-time.Hour)})
+		}, Outcome{Status: "stalled"}, 5 * time.Minute},
+		{"working for an hour", func(now time.Time) Status {
+			return reporting(Report{State: "working", Message: "make test", Since: now.Add(-59 * time.Minute)})
+		}, Outcome{Status: "stalled", Message: "make test"}, time.Minute},
+		{"working, with a later report that says less", func(now time.Time) Status {
+			old := Report{State: "working", Message: "make test", Since: now.Add(-2 * time.Hour)}
+			late := Report{State: "working", Since: now.Add(-59 * time.Minute)}
+			return Status{State: "working", Message: old.Message, Since: old.Since, Reports: []Report{old, late}}
+		}, Outcome{Status: "stalled", Message: "make test"}, time.Minute},
+		{"working, reported lately", func(now time.Time) Status {
+			return reporting(Report{State: "working", Since: now})
 		}, Outcome{}, 0},
 		{"idle with nothing reported", func(time.Time) Status { return Status{State: "idle"} }, Outcome{}, 0},
-		{"unknown", func(time.Time) Status { return Status{State: Unknown} }, Outcome{}, 0},
-		{"unreachable", nil, Outcome{}, 0},
+		{"a state Rex can't tell", func(time.Time) Status { return Status{State: Unknown} },
+			Outcome{Status: "unreachable"}, 5 * time.Minute},
+		{"a host that can't be reached", nil, Outcome{Status: "unreachable"}, 5 * time.Minute},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -117,7 +143,7 @@ func TestWaitOutcomes(t *testing.T) {
 					hosts.set("devbox/a", tt.status(start))
 				}
 				const limit = 20 * time.Minute
-				got, err := c.Wait(trails, "t", limit)
+				got, err := next(c, trails, limit)
 				if tt.want == (Outcome{}) {
 					if !errors.Is(err, ErrTimeout) || err.Error() != "nothing new within 1200s" || time.Since(start) != limit {
 						t.Errorf("got %+v, %v after %v", got, err, time.Since(start))
@@ -146,12 +172,9 @@ func TestWaitOnce(t *testing.T) {
 		hosts.set("devbox/b", Status{State: "exited"})
 		next := func() string {
 			t.Helper()
-			o, err := c.Wait(trails, "t", time.Minute)
-			if errors.Is(err, ErrTimeout) {
+			o := peek(t, c, trails, time.Minute)
+			if o == (Outcome{}) {
 				return ""
-			}
-			if err != nil {
-				t.Fatal(err)
 			}
 			if o.Status == "done" && o.Since.IsZero() {
 				t.Errorf("no since: %+v", o)
@@ -163,12 +186,14 @@ func TestWaitOnce(t *testing.T) {
 				t.Errorf("got %q, want %q", got, want)
 			}
 		}
+		time.Sleep(time.Second)
 		hosts.set("devbox/a", reporting(Report{State: "done", Message: "round 2", Since: time.Now()}))
 		for _, want := range []string{"a done round 2", ""} {
 			if got := next(); got != want {
 				t.Errorf("got %q, want %q", got, want)
 			}
 		}
+		time.Sleep(time.Second)
 		hosts.set("devbox/a", reporting(Report{State: "error", Message: "boom", Since: time.Now()}))
 		got := make(chan string, 2)
 		for range 2 {
@@ -197,10 +222,7 @@ func watch(t *testing.T, looks []look) {
 			} else {
 				hosts.set("devbox/a", l.status)
 			}
-			o, err := c.Wait(trails, "t", time.Second)
-			if err != nil && !errors.Is(err, ErrTimeout) {
-				t.Fatal(err)
-			}
+			o := peek(t, c, trails, time.Second)
 			if o.Status != l.want {
 				t.Errorf("look %d, %q: got %q, want %q", i, l.status.State, o.Status, l.want)
 			}
@@ -250,26 +272,23 @@ func TestWaitAfterDelivery(t *testing.T) {
 func TestWaitStaysQuietPastAnotherWorker(t *testing.T) {
 	c, trails, hosts := waiter(t, "# t\n\n- [ ] worker devbox/b\n- [ ] worker devbox/a\n\n## Notes\n")
 	synctest.Test(t, func(t *testing.T) {
-		next := func() string {
+		look := func() string {
 			t.Helper()
-			o, err := c.Wait(trails, "t", time.Second)
-			if err != nil && !errors.Is(err, ErrTimeout) {
-				t.Fatal(err)
-			}
+			o := peek(t, c, trails, time.Second)
 			return o.Worker + " " + o.Status
 		}
 		working := reporting(Report{State: "working", Since: time.Now()})
 		hosts.set("devbox/b", working)
 		hosts.set("devbox/a", Status{State: "working", Reports: []Report{{State: "done", Message: "green", Since: time.Now()}}})
-		if got := next(); got != "devbox/a done" {
+		if got := look(); got != "devbox/a done" {
 			t.Fatal(got)
 		}
 		hosts.set("devbox/b", reporting(Report{State: "error", Since: time.Now()}))
-		if got := next(); got != "devbox/b error" {
+		if got := look(); got != "devbox/b error" {
 			t.Fatal(got)
 		}
 		hosts.set("devbox/a", Status{State: "gone"})
-		if got := next(); got != " " {
+		if got := look(); got != " " {
 			t.Errorf("got %q", got)
 		}
 	})
@@ -285,7 +304,7 @@ func TestWaitRecords(t *testing.T) {
 			time.Sleep(time.Second)
 			r.Since = time.Now().Add(-time.Hour)
 			hosts.set("devbox/a", reporting(r))
-			o, err := c.Wait(trails, "t", time.Minute)
+			o, err := next(c, trails, time.Minute)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -329,7 +348,7 @@ func TestWaitRereadsTrail(t *testing.T) {
 		wait := func() <-chan result {
 			done := make(chan result, 1)
 			go func() {
-				o, err := c.Wait(trails, "t", 0)
+				o, err := next(c, trails, 0)
 				done <- result{o, err}
 			}()
 			return done
@@ -372,4 +391,157 @@ func TestWaitRereadsTrail(t *testing.T) {
 			t.Errorf("none to follow: %+v after %v", r, time.Since(start))
 		}
 	})
+}
+
+func TestWaitStalledOncePerReport(t *testing.T) {
+	c, trails, hosts := waiter(t, oneWorker)
+	synctest.Test(t, func(t *testing.T) {
+		report := func() {
+			hosts.set("devbox/a", reporting(Report{State: "working", Since: time.Now()}))
+		}
+		look := func(want string, after time.Duration) {
+			t.Helper()
+			start := time.Now()
+			o := peek(t, c, trails, 2*time.Hour)
+			if o.Status != want || time.Since(start) != after {
+				t.Errorf("got %q after %v, want %q after %v", o.Status, time.Since(start), want, after)
+			}
+		}
+		report()
+		look("stalled", time.Hour)
+		look("", 2*time.Hour)
+		report()
+		look("stalled", time.Hour)
+	})
+}
+
+func TestWaitUnreachableOncePerOutage(t *testing.T) {
+	c, trails, hosts := waiter(t, oneWorker)
+	synctest.Test(t, func(t *testing.T) {
+		worker := trail.Worker{Host: "devbox", Name: "a"}
+		down := time.Now()
+		c.Refresh(true, []trail.Worker{worker})
+		if s := c.Status(worker); s.State != Unknown || !s.Since.IsZero() {
+			t.Errorf("views see %+v", s)
+		}
+		time.Sleep(4 * time.Minute)
+		o := peek(t, c, trails, time.Hour)
+		want := Outcome{Worker: "devbox/a", Host: "devbox", Name: "a", Status: "unreachable", Since: o.Since}
+		if o != want || !o.Since.Equal(down) || time.Since(down) != 5*time.Minute {
+			t.Errorf("got %+v, %v into an outage from %v", o, time.Since(down), down)
+		}
+		if o := peek(t, c, trails, time.Hour); o.Status != "" {
+			t.Errorf("same outage: %+v", o)
+		}
+
+		hosts.set("devbox/a", reporting(Report{State: "working", Since: time.Now()}))
+		c.Refresh(true, []trail.Worker{worker})
+		hosts.drop("devbox/a")
+		time.Sleep(time.Minute)
+		down = time.Now()
+		if o := peek(t, c, trails, time.Hour); o.Status != "unreachable" || !o.Since.Equal(down) || time.Since(down) != 5*time.Minute {
+			t.Errorf("next outage: %+v, %v in", o, time.Since(down))
+		}
+	})
+}
+
+func TestWaitEndsWithNoWorkerUnderway(t *testing.T) {
+	const two = "# t\n\n- [ ] worker devbox/checkout-ios\n- [ ] worker devbox/flag-research\n\n## Notes\n"
+	delivered := func(title string) Status {
+		return Status{State: "done", Message: "green", Reports: []Report{{State: "done", Title: title, Message: "green"}}}
+	}
+	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	for name, tt := range map[string]struct {
+		first, second Status
+		want          string
+	}{
+		"delivered and exited": {delivered(""), Status{State: "exited"},
+			"no worker is underway: devbox/checkout-ios done, devbox/flag-research exited"},
+		"partial and gone": {delivered("partial"), Status{State: "gone"},
+			"no worker is underway: devbox/checkout-ios partial, devbox/flag-research gone"},
+		"delivered before its host went": {Status{State: "exited", Reports: delivered("").Reports}, delivered(""),
+			"no worker is underway: devbox/checkout-ios done, devbox/flag-research done"},
+		"delivered, then errored": {Status{State: "error", Reports: []Report{{State: "error", Since: at}, {State: "done", Message: "green"}}}, Status{State: "exited"}, ""},
+		"delivered, then asking":  {Status{State: "blocked", Reports: []Report{{State: "blocked", Kind: "question", Since: at}, {State: "done", Message: "green"}}}, Status{State: "exited"}, ""},
+		"one blocked":             {delivered(""), reporting(Report{State: "blocked", Kind: "question", Since: at}), ""},
+		"one errored":             {delivered(""), reporting(Report{State: "error", Since: at}), ""},
+		"one stalled":             {delivered(""), Status{State: "idle", Since: at}, ""},
+		"one working":             {delivered(""), Status{State: "working"}, ""},
+		"one idle":                {delivered(""), Status{State: "idle"}, ""},
+		"one unknown":             {delivered(""), Status{State: Unknown}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, trails, hosts := waiter(t, two)
+			synctest.Test(t, func(t *testing.T) {
+				hosts.set("devbox/checkout-ios", tt.first)
+				hosts.set("devbox/flag-research", tt.second)
+				var err error
+				for err == nil {
+					_, err = next(c, trails, time.Second)
+				}
+				start := time.Now()
+				_, err = next(c, trails, time.Minute)
+				switch {
+				case tt.want == "" && !errors.Is(err, ErrTimeout):
+					t.Errorf("got %v, want it to keep waiting", err)
+				case tt.want != "" && (err.Error() != tt.want || time.Since(start) != 0):
+					t.Errorf("got %v after %v", err, time.Since(start))
+				}
+			})
+		})
+	}
+}
+
+func TestWaitSeesAPromptAfterDelivery(t *testing.T) {
+	c, trails, hosts := waiter(t, oneWorker)
+	synctest.Test(t, func(t *testing.T) {
+		green := Report{State: "done", Message: "green", Since: time.Now()}
+		hosts.set("devbox/a", reporting(green))
+		if o := peek(t, c, trails, time.Minute); o.Status != "done" {
+			t.Fatalf("got %+v", o)
+		}
+		held := Report{State: "blocked", Kind: "permission", Since: time.Now()}
+		hosts.set("devbox/a", Status{State: "blocked", Since: held.Since, Reports: []Report{held, green}})
+		start := time.Now()
+		if o := peek(t, c, trails, time.Minute); o.Status != "blocked" || time.Since(start) != blockedAfter {
+			t.Errorf("got %+v after %v", o, time.Since(start))
+		}
+	})
+}
+
+func TestWaitTellsBeforeRecording(t *testing.T) {
+	const pr = "https://github.com/acme/api/pull/12"
+	c, trails, hosts := waiter(t, oneWorker)
+	synctest.Test(t, func(t *testing.T) {
+		hosts.set("devbox/a", reporting(Report{State: "done", Message: pr, Since: time.Now()}))
+		broken := errors.New("broken pipe")
+		if err := c.Wait(trails, "t", 0, func(Outcome) error { return broken }); !errors.Is(err, broken) {
+			t.Fatal(err)
+		}
+		if b, _ := os.ReadFile(trails.File("t")); string(b) != oneWorker {
+			t.Errorf("recorded an outcome nobody was told:\n%s", b)
+		}
+		if o, err := next(c, trails, time.Minute); err != nil || o.Status != "done" {
+			t.Errorf("told again: %+v, %v", o, err)
+		}
+		if got := trails.URLs("t"); !slices.Equal(got, []string{pr}) {
+			t.Errorf("PRs %q", got)
+		}
+	})
+}
+
+func TestWaitRecordsEveryLeadingPR(t *testing.T) {
+	const api, web, docs = "https://github.com/acme/api/pull/12", "https://github.com/acme/web/pull/45", "https://github.com/acme/docs/pull/3"
+	for _, title := range []string{"", "partial"} {
+		c, trails, hosts := waiter(t, "# t\n\n- [ ] worker devbox/a\n- [ ] release\n\n## Notes\n")
+		synctest.Test(t, func(t *testing.T) {
+			hosts.set("devbox/a", reporting(Report{State: "done", Title: title, Message: web + ", " + api + " @ 3f2a1c9: after " + docs, Since: time.Now()}))
+			if _, err := next(c, trails, 0); err != nil {
+				t.Fatal(err)
+			}
+			if got := trails.URLs("t"); !slices.Equal(got, []string{web, api}) {
+				t.Errorf("PRs %q", got)
+			}
+		})
+	}
 }

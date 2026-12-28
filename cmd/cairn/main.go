@@ -51,7 +51,8 @@ touches, and a worker started on another machine is a step on the trail that sta
                              step's whole text. done and untick also take a part only
                              one text step has; link needs a name that is on one row
   cairn wait [--for <seconds>]   block until a worker on this session's trail has news,
-                             and print it as one JSON line; exit 124 after <seconds>
+                             and print it as one JSON line; exit 1 once no worker is
+                             underway, 124 after <seconds>
   cairn note <text>          append a note
   cairn ask "<question>"     show the user a question only they can answer: first on the
                              trail, and on this terminal's tab
@@ -291,11 +292,7 @@ func run(app ui.App, args []string) error {
 		if err != nil {
 			return err
 		}
-		o, err := app.Workers.Wait(trails, name, limit)
-		if err != nil {
-			return err
-		}
-		return printJSON(o)
+		return app.Workers.Wait(trails, name, limit, func(o worker.Outcome) error { return printJSON(o) })
 	case "note":
 		name, err := trailOr()
 		if err != nil {
@@ -435,8 +432,8 @@ func printJSON(v any) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println(string(b))
-	return nil
+	_, err = fmt.Println(string(b))
+	return err
 }
 
 func showTarget(args []string) (target, dir string, explicit bool, err error) {

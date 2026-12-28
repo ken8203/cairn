@@ -377,6 +377,25 @@ func TestValidName(t *testing.T) {
 	}
 }
 
+func TestLeadingURLs(t *testing.T) {
+	const a, b = "https://github.com/acme/api/pull/1", "https://github.com/acme/web/pull/2"
+	for in, want := range map[string][]string{
+		a:                      {a},
+		a + " " + b + ": done": {a, b},
+		b + ", " + a:           {b, a},
+		a + "," + b:            {a, b},
+		a + " @ 3f2a1c9, " + b: {a},
+		a + "/files " + b:      {a},
+		a + b:                  {a},
+		"see " + a:             nil,
+		"":                     nil,
+	} {
+		if got := LeadingURLs(in); !slices.Equal(got, want) {
+			t.Errorf("LeadingURLs(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestRefs(t *testing.T) {
 	for in, want := range map[string]string{
 		"o/r#12":                                 "o/r#12",

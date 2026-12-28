@@ -52,7 +52,17 @@ func (c Cache) Asked(w trail.Worker) bool {
 	return err == nil
 }
 
+// An unknown worker's cached Since is when its outage began. Views and `show --json` read
+// since as when a report arrived, so they get none.
 func (c Cache) Status(w trail.Worker) Status {
+	s := c.cached(w)
+	if s.State == Unknown {
+		s.Since = time.Time{}
+	}
+	return s
+}
+
+func (c Cache) cached(w trail.Worker) Status {
 	var s Status
 	b, err := os.ReadFile(c.file(w))
 	if err != nil || json.Unmarshal(b, &s) != nil {
@@ -92,6 +102,12 @@ func (c Cache) fetch(host string, names []string) map[trail.Worker]Status {
 			s = Status{State: Unknown}
 		}
 		w := trail.Worker{Host: host, Name: name}
+		if s.State == Unknown {
+			s.Since = time.Now()
+			if was := c.cached(w); was.State == Unknown && !was.Since.IsZero() {
+				s.Since = was.Since
+			}
+		}
 		found[w] = s
 		file := c.file(w)
 		b, err := json.Marshal(s)

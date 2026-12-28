@@ -71,6 +71,21 @@ func LeadingURL(s string) string {
 	return ""
 }
 
+func LeadingURLs(s string) []string {
+	var urls []string
+	for {
+		url := LeadingURL(s)
+		if url == "" {
+			return urls
+		}
+		urls = append(urls, url)
+		rest := s[len(url):]
+		if s = strings.TrimLeft(rest, " ,"); s == rest {
+			return urls
+		}
+	}
+}
+
 func ReplaceURLs(s string, f func(url string) string) string {
 	return urlPattern.ReplaceAllStringFunc(s, f)
 }
