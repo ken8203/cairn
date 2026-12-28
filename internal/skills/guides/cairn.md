@@ -75,7 +75,7 @@ A trail name starts with a letter or digit and uses letters, digits, `.`, `_` an
   `run_in_background`) so you're woken by the next outcome: a worker is `done`,
   `partial`, `blocked`, `error`, `exited`, `gone` or `stalled`. Handle it, then run
   `cairn wait` again while unticked workers remain. It reports each outcome only once,
-  adds the PR a `done` or `partial` message starts with to the trail, and notes a
+  adds the PRs a `done` or `partial` message starts with to the trail, and notes a
   `blocked` message there; it never ticks a step or talks to a worker. Once it has
   reported a worker `done` or `partial`, that worker ending or disappearing is not news,
   until a wait sees it up again without that report.

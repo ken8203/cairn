@@ -260,9 +260,9 @@ reported.
 
 Reporting an outcome records it on the trail:
 
-- a `done` or `partial` whose message starts with a GitHub PR URL adds that PR, ahead of
-  the first unticked free-text or worker step, unless the trail has it (GitHub isn't asked
-  about it first);
+- a `done` or `partial` whose message starts with GitHub PR URLs, separated by spaces or
+  commas, adds those PRs in that order, ahead of the first unticked free-text or worker
+  step, leaving out any the trail has (GitHub isn't asked about them first);
 - a `blocked` with a message appends the note `<name> asks: <message>`.
 
 Nothing else is recorded, and the worker step is not ticked: `cairn done <host>/<name>`

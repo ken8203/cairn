@@ -72,8 +72,8 @@ func (o Outcome) key() string {
 func (o Outcome) record(trails trail.Store, name string) error {
 	switch o.Status {
 	case "done", "partial":
-		if url := trail.LeadingURL(o.Message); url != "" {
-			return trails.Add(name, true, url)
+		if urls := trail.LeadingURLs(o.Message); len(urls) > 0 {
+			return trails.Add(name, true, urls...)
 		}
 	case "blocked":
 		if o.Message != "" {

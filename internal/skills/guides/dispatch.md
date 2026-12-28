@@ -153,7 +153,8 @@ line and its fix on to the user, and run it again once they are fixed.
   free for a new task afterwards, on another trail.
 - `cairn` must be on the `PATH` of the worker's shell for `signal` to run; if it isn't
   there, write its full path in the brief.
-- A `done` or `partial` message that starts with a PR URL puts the PR on your trail.
+- A `done` or `partial` message that starts with PR URLs, separated by spaces or commas, puts
+  those PRs on your trail.
 - `[agents.<kind>]` in `config.toml` sets an agent's arguments, with `{model}` and
   `{effort}`; `[dispatch] prompt` sets the first turn, with `{brief}`. `claude` and `codex`
   are built in.

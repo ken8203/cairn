@@ -402,3 +402,19 @@ func TestWaitTellsBeforeRecording(t *testing.T) {
 		}
 	})
 }
+
+func TestWaitRecordsEveryLeadingPR(t *testing.T) {
+	const api, web, docs = "https://github.com/acme/api/pull/12", "https://github.com/acme/web/pull/45", "https://github.com/acme/docs/pull/3"
+	for _, title := range []string{"", "partial"} {
+		c, trails, hosts := waiter(t, "# t\n\n- [ ] worker devbox/a\n- [ ] release\n\n## Notes\n")
+		synctest.Test(t, func(t *testing.T) {
+			hosts.set("devbox/a", reporting(Report{State: "done", Title: title, Message: web + ", " + api + " @ 3f2a1c9: after " + docs, Since: time.Now()}))
+			if _, err := next(c, trails, 0); err != nil {
+				t.Fatal(err)
+			}
+			if got := trails.URLs("t"); !slices.Equal(got, []string{web, api}) {
+				t.Errorf("PRs %q", got)
+			}
+		})
+	}
+}
