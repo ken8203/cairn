@@ -107,11 +107,11 @@ func (c Config) List() []Machine {
 	return ms
 }
 
-func Probe(ms []Machine, agents func(server string) (total, busy int, err error)) {
+func Probe(ms []Machine, versions bool, agents func(server string) (total, busy int, err error)) {
 	var wg sync.WaitGroup
 	for i := range ms {
 		if ms[i].State == running {
-			wg.Go(func() { ms[i].probe(agents) })
+			wg.Go(func() { ms[i].probe(versions, agents) })
 		}
 	}
 	wg.Wait()
@@ -149,7 +149,7 @@ func (p Pool) list(dispatch Settings) ([]Machine, error) {
 	return ms, nil
 }
 
-func (m *Machine) probe(agents func(server string) (total, busy int, err error)) {
+func (m *Machine) probe(versions bool, agents func(server string) (total, busy int, err error)) {
 	var wg sync.WaitGroup
 	var a Agents
 	var rexErr, loadErr error
@@ -159,6 +159,8 @@ func (m *Machine) probe(agents func(server string) (total, busy int, err error))
 		if loadErr = m.call("load", &l); loadErr == nil {
 			m.Load = &l
 		}
+	} else if versions {
+		loadErr = m.check()
 	}
 	wg.Wait()
 	if rexErr == nil {

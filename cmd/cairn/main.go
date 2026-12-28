@@ -509,7 +509,7 @@ func machinesCmd(config string, args []string) error {
 		return nil
 	}
 	ms := c.List()
-	machine.Probe(ms, host.RexAgents)
+	machine.Probe(ms, true, host.RexAgents)
 	if asJSON {
 		machine.Compare(ms, versionString())
 		return printJSON(ms)

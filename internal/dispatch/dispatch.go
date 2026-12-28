@@ -328,7 +328,7 @@ func (d Dispatcher) pick(name, task string) (machine.Checked, error) {
 	if name == "" || name == auto {
 		ms := d.Config.List()
 		d.Servers.Remember(ms)
-		machine.Probe(ms, d.Rex.Agents)
+		machine.Probe(ms, false, d.Rex.Agents)
 		m, err := machine.Pick(ms)
 		if err != nil {
 			return m, err
