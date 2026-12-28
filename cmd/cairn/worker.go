@@ -142,7 +142,7 @@ func workerCmd(app ui.App, args []string, session func() (string, error)) error 
 	var status string
 	switch verb {
 	case "collect":
-		return d.Collect(on, task, args[1], os.Stdout)
+		return d.Collect(on, task, args[1], current, os.Stdout)
 	case "clean":
 		return d.Clean(on, task, current, os.Stdout)
 	case "open":
@@ -155,7 +155,7 @@ func workerCmd(app ui.App, args []string, session func() (string, error)) error 
 		fmt.Print(screen)
 		return nil
 	case "followup":
-		status, err = d.Followup(on, task, args[1])
+		status, err = d.Followup(on, task, args[1], current)
 	case "reply":
 		status, err = d.Reply(on, task, args[1], current)
 	}

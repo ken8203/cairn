@@ -3,6 +3,8 @@ package dispatch
 import (
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -438,7 +440,7 @@ func TestReply(t *testing.T) {
 	if want := []string{"send devbox-rex session:s1 block:b1 " + text}; !slices.Equal(f.calls, want) {
 		t.Errorf("rex ran %q", f.calls)
 	}
-	if got := f.read("ssh.log"); got != "devbox version\ndevbox clear\n" {
+	if got := f.read("ssh.log"); got != "devbox version\ndevbox has\ndevbox clear\n" {
 		t.Errorf("ssh ran %q", got)
 	}
 	if got := f.read("clear.in"); got != `{"pid":42}` {
@@ -470,11 +472,11 @@ func TestReply(t *testing.T) {
 func TestFollowup(t *testing.T) {
 	f := newFixture(t, devbox)
 	for _, name := range []string{"review.md", "review-1.txt", "notes-1.md", "review-a.md", "review-1.md.bak"} {
-		if _, err := f.Followup("devbox", "fix", f.write(name, "x")); err == nil || err.Error() != "review file must be named review-<n>.md" {
+		if _, err := f.Followup("devbox", "fix", f.write(name, "x"), ""); err == nil || err.Error() != "review file must be named review-<n>.md" {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if _, err := f.Followup("devbox", "fix", filepath.Join(f.dir, "review-9.md")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := f.Followup("devbox", "fix", filepath.Join(f.dir, "review-9.md"), ""); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a missing review: %v", err)
 	}
 	if got := f.read("ssh.log"); got != "" {
@@ -482,7 +484,7 @@ func TestFollowup(t *testing.T) {
 	}
 
 	f.agents = []Agent{agent("done", 1), agent("done", 1), agent("working", 2)}
-	status, err := f.Followup("devbox", "fix", f.write("review-2.md", "tighten\n"))
+	status, err := f.Followup("devbox", "fix", f.write("review-2.md", "tighten\n"), "")
 	if err != nil || status != "working" {
 		t.Fatalf("followup = %q, %v", status, err)
 	}
@@ -505,7 +507,7 @@ func TestTurnHeldAtPrompt(t *testing.T) {
 	f.agents = []Agent{held}
 	for name, turn := range map[string]func() (string, error){
 		"reply":    func() (string, error) { return f.Reply("devbox", "fix", "yes", "chain") },
-		"followup": func() (string, error) { return f.Followup("devbox", "fix", review) },
+		"followup": func() (string, error) { return f.Followup("devbox", "fix", review, "chain") },
 	} {
 		if _, err := turn(); err == nil || err.Error() != want {
 			t.Errorf("%s: %v", name, err)
@@ -527,6 +529,69 @@ func TestTurnHeldAtPrompt(t *testing.T) {
 		f.agents, f.calls = []Agent{agent(state, 1), agent(state, 1), agent("working", 2)}, nil
 		if _, err := f.Reply("devbox", "fix", "main", ""); err != nil || len(f.calls) != 1 {
 			t.Errorf("%s: %v, sent %q", name, err, f.calls)
+		}
+	}
+}
+
+func TestTaskOfAnotherTrail(t *testing.T) {
+	const (
+		steps   = "# chain\n\n- [ ] worker devbox/fix\n\n## Notes\n"
+		another = "fix on devbox belongs to trail other: `cairn use other` only to take that trail's work over"
+		madeUp  = `fix on devbox: its .task.json has no valid trail name: "x; rm -rf ~"`
+	)
+	verbs := map[string]func(f *fixture, name string) error{
+		"reply": func(f *fixture, name string) error {
+			_, err := f.Reply("devbox", "fix", "yes", name)
+			return err
+		},
+		"followup": func(f *fixture, name string) error {
+			_, err := f.Followup("devbox", "fix", f.write("review-1.md", "tighten\n"), name)
+			return err
+		},
+		"collect": func(f *fixture, name string) error {
+			return f.Collect("devbox", "fix", filepath.Join(f.dir, "home"), name, io.Discard)
+		},
+	}
+	// name is the session's trail, owner the one the task's record names.
+	for _, tt := range []struct{ name, owner, refused string }{
+		{"chain", "other", another},
+		{"", "other", another},
+		{"chain", "x; rm -rf ~", madeUp},
+		{"chain", "chain", ""},
+		{"chain", "", ""},
+		{"", "fix", ""},
+	} {
+		for verb, run := range verbs {
+			t.Run(fmt.Sprintf("%s from %q of %q", verb, tt.name, tt.owner), func(t *testing.T) {
+				f := newFixture(t, devbox)
+				f.write("trails/chain.md", steps)
+				f.write("has", `{"task":true,"trail":"`+tt.owner+`"}`)
+				f.mail(`{"trail":"` + tt.owner + `"}`)
+				f.agents = []Agent{agent("done", 1), agent("done", 1), agent("working", 2)}
+				err := run(f, tt.name)
+				if tt.refused == "" {
+					if err != nil {
+						t.Fatal(err)
+					}
+					return
+				}
+				if err == nil || err.Error() != tt.refused {
+					t.Errorf("err = %v", err)
+				}
+				asked := "has"
+				if verb == "collect" {
+					asked = "collect"
+				}
+				if got := f.read("ssh.log"); got != "devbox version\ndevbox "+asked+"\n" {
+					t.Errorf("ssh ran %q", got)
+				}
+				if got := f.trail("chain"); got != steps || len(f.calls) > 0 {
+					t.Errorf("sent %q and left\n%s", f.calls, got)
+				}
+				if _, err := os.Stat(filepath.Join(f.dir, "home")); !errors.Is(err, fs.ErrNotExist) {
+					t.Errorf("wrote the local dir: %v", err)
+				}
+			})
 		}
 	}
 }

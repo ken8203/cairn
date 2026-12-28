@@ -552,8 +552,8 @@ the task's `brief.md` on the machine.
 
 `refs/delegate/<task>` in the clone marks the commit a task's branch started from. In
 `.task.json`, `repo` is the folder on your computer, and `base` that commit; `trail` is the
-trail the [worker step](#workers) goes on, which [`clean`](#cleaning) goes by. The keys a
-task has no use for are empty.
+trail the [worker step](#workers) goes on, which says
+[whose task it is](#reading-and-answering). The keys a task has no use for are empty.
 
 ### Starting
 
@@ -602,6 +602,25 @@ as started.
 These, `collect` and `clean` find the task's machine on its worker step of the session's
 own trail, an unticked one first; `--machine` names it instead.
 
+A task's name is free again once [`clean`](#cleaning) or [`prune`](#pruning) is done with
+it, so another trail's task may hold it by then. Before they change anything, `followup`,
+`reply`, `collect` and `clean` compare the `trail` in the task's `.task.json` with the
+session's trail, or with the task's name for a session without one. When they differ,
+nothing is sent, copied, fetched, noted, ticked or removed, with or without `--machine`:
+
+```
+checkout-ios on devbox belongs to trail checkout-v3: `cairn use checkout-v3` only to take that trail's work over
+```
+
+Taking the work over with `cairn use` needs an agent session or a pane, so from a shell
+outside both, these four take only a task whose `trail` is its own name.
+
+A `.task.json` that can't be read, or whose `trail` is no trail name, stops them too. One
+with no `trail`, as of a task started while cairn on either end was older, is not checked.
+The comparison goes by name alone: a task started by a session without a trail passes for
+any such session, and two computers can each have a trail of the same name. `read` and
+`open` only look, so they don't compare.
+
 - `read` prints the last 120 lines of the worker's screen, also of one that has exited.
 - `open` switches the Rex app on this machine to the worker's session, as the
   [panel](#panel)'s number keys do. The app must have the worker's machine among its Remote
@@ -639,6 +658,8 @@ branch: refs/remotes/devbox/checkout-ios (base 5d0c1e6a9b2f47d38c1a0e5b7f9d2c4a6
  1 file changed, 8 insertions(+), 4 deletions(-)
 report: ./checkout-ios/REPORT.md
 ```
+
+For [another trail's task](#reading-and-answering) it writes and fetches nothing.
 
 A task without a branch prints only the `report:` line. A mailbox with no `REPORT.md` is an
 error naming it, as is a `repo` that isn't on this computer. The worker can write its
@@ -682,22 +703,8 @@ takes a name once: start it again from a session on another trail. Run `clean` a
 sorting out what stopped it. A branch it kept stays, as only the worktree tied it to the
 task.
 
-As the name is free, another trail's task may hold it by the time you run `clean`. So
-before anything else it compares the `trail` in the task's `.task.json` with the session's
-trail, or with the task's name for a session without one. When they differ it ticks, ends
-and removes nothing, with or without `--machine`:
-
-```
-checkout-ios on devbox belongs to trail checkout-v3: tick your own step with `cairn done devbox/checkout-ios`, or `cairn use checkout-v3` only to take that trail's work over
-```
-
-Taking the work over with `cairn use` needs an agent session or a pane, so from a shell
-outside both, `clean` takes only a task whose `trail` is its own name.
-
-A `.task.json` that can't be read, or whose `trail` is no trail name, stops it too. One
-with no `trail`, as of a task started while cairn on either end was older, is not checked.
-The check goes by name alone: a task started by a session without a trail passes for any
-such session, and two computers can each have a trail of the same name.
+`clean` [refuses another trail's task](#reading-and-answering); tick your own step with
+`cairn done <machine>/<task>`.
 
 ### Signalling
 

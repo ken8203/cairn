@@ -21,7 +21,7 @@ func (f *fixture) mail(record string) {
 
 func (f *fixture) collect() (string, error) {
 	var out strings.Builder
-	err := f.Collect("devbox", "fix", filepath.Join(f.dir, "home", "fix"), &out)
+	err := f.Collect("devbox", "fix", filepath.Join(f.dir, "home", "fix"), "", &out)
 	return out.String(), err
 }
 
@@ -189,7 +189,7 @@ func TestClean(t *testing.T) {
 		}
 	})
 	t.Run("refuses a task another trail started", func(t *testing.T) {
-		const refused = "fix on devbox belongs to trail other: tick your own step with `cairn done devbox/fix`, or `cairn use other` only to take that trail's work over"
+		const refused = "fix on devbox belongs to trail other: `cairn use other` only to take that trail's work over"
 		for _, tt := range []struct{ name, has string }{
 			{"chain", `{"task":true,"trail":"other"}`},
 			{"", `{"task":true,"trail":"other"}`},

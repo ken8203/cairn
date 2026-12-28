@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -223,11 +224,39 @@ esac
 	if got := cairn(start...); !strings.Contains(got, `"trail":"second-try","status":"working"`) {
 		t.Errorf("a second start = %s", got)
 	}
+	// The first trail still has its ticked step, which leads to the machine.
+	cairn("use", "fix-login")
+	const another = "fix-login on devbox belongs to trail second-try: `cairn use second-try` only to take that trail's work over"
+	// The new worker has written no report yet.
+	fails(claude, another, "worker", "collect", "fix-login", "stale")
+	write("code/delegate/fix-login/REPORT.md", "the second try\n")
+	os.Remove(filepath.Join(dir, "sent"))
+	old := read("cairn/trails/fix-login.md")
+	for _, args := range [][]string{
+		{"worker", "reply", "fix-login", "stop there"},
+		{"worker", "followup", "fix-login", "review-1.md"},
+		{"worker", "collect", "fix-login", "stale"},
+		{"worker", "reply", "fix-login", "stop there", "--machine", "devbox"},
+	} {
+		fails(claude, another, args...)
+	}
+	for _, name := range []string{"sent", "code/delegate/fix-login/review-1.md", "stale"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("a refused verb made %s: %v", name, err)
+		}
+	}
+	if got := read("cairn/trails/fix-login.md"); got != old {
+		t.Errorf("trail:\n%s", got)
+	}
+	if got := git("src/api", "rev-parse", "--short", "refs/remotes/devbox/feat/login"); got != tip {
+		t.Errorf("a refused collect moved the branch at home to %s", got)
+	}
+
 	// Without a step on the trail, as after a start that failed.
 	cairn("use", "elsewhere")
 	fails(claude, "no worker fix-login on this session's trail; pass --machine", "worker", "clean", "fix-login")
 	os.Remove(filepath.Join(dir, "rex.log"))
-	fails(claude, "fix-login on devbox belongs to trail second-try: tick your own step with `cairn done devbox/fix-login`, or `cairn use second-try` only to take that trail's work over", "worker", "clean", "fix-login", "--machine", "devbox")
+	fails(claude, "fix-login on devbox belongs to trail second-try: `cairn use second-try` only to take that trail's work over", "worker", "clean", "fix-login", "--machine", "devbox")
 	if log := read("rex.log"); strings.Contains(log, "kill") {
 		t.Errorf("rex ran %s", log)
 	}
