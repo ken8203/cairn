@@ -16,7 +16,11 @@ const (
 	pollEvery = 5 * time.Second
 	// A permission UI may resolve its own block at once, as Claude Code's auto mode does.
 	blockedAfter = 30 * time.Second
-	stalledAfter = 15 * time.Minute
+	stalledAfter = 5 * time.Minute
+	// Claude Code reports working again as each tool call starts and ends, so a turn gets
+	// this old only inside one step.
+	workingAfter     = 60 * time.Minute
+	unreachableAfter = 5 * time.Minute
 )
 
 var ErrTimeout = errors.New("nothing new")
@@ -32,6 +36,16 @@ type Outcome struct {
 }
 
 func (r Report) delivers() bool { return r.State == "done" && r.Message != "" }
+
+func (s Status) lastReport() time.Time {
+	at := s.Since
+	for _, r := range s.Reports {
+		if r.State == s.State && r.Since.After(at) {
+			at = r.Since
+		}
+	}
+	return at
+}
 
 func outcomes(w trail.Worker, s Status, now time.Time) []Outcome {
 	var out []Outcome
@@ -56,11 +70,18 @@ func outcomes(w trail.Worker, s Status, now time.Time) []Outcome {
 		}
 	}
 	quiet := s.State == "idle" || s.State == "done" && s.Message == ""
+	since := s.lastReport()
+	var stood time.Duration
+	if !since.IsZero() {
+		stood = now.Sub(since)
+	}
 	switch {
 	case s.State == "exited" || s.State == "gone":
 		add(s.State, Report{})
-	case quiet && !s.Since.IsZero() && now.Sub(s.Since) >= stalledAfter:
-		add("stalled", Report{Message: s.Message, Since: s.Since})
+	case s.State == Unknown && stood >= unreachableAfter:
+		add("unreachable", Report{Since: since})
+	case quiet && stood >= stalledAfter, s.State == "working" && stood >= workingAfter:
+		add("stalled", Report{Message: s.Message, Since: since})
 	}
 	return out
 }

@@ -87,10 +87,17 @@ func TestWait(t *testing.T) {
 	dir := t.TempDir()
 	rex := `#!/bin/sh
 cat > /dev/null
-echo '{"sessions":{"fix-login":{"blocks":[{"running":true,"records":[{"app":"claude-code","state":"working","updated_at":"2026-12-01T10:31:00Z"},{"app":"delegate","id":"task","state":"done","msg":"https://github.com/acme/api/pull/12 @ 3f2a1c9: green","updated_at":"2026-12-01T10:30:00.5Z"}]}]}}}'
+cat "$HOME/rex.json"
 `
 	if err := os.WriteFile(filepath.Join(dir, "rex"), []byte(rex), 0o755); err != nil {
 		t.Fatal(err)
+	}
+	answers := func(records string) {
+		t.Helper()
+		json := `{"sessions":{"fix-login":{"blocks":[{"running":true,"records":[` + records + `]}]}}}`
+		if err := os.WriteFile(filepath.Join(dir, "rex.json"), []byte(json), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	home := filepath.Join(dir, "home")
 	runTo := func(stdout io.Writer, args ...string) (stderr string, code int) {
@@ -125,6 +132,16 @@ echo '{"sessions":{"fix-login":{"blocks":[{"running":true,"records":[{"app":"cla
 	fails("cairn: no workers to wait for", 1, "wait", "--for", "5")
 	run("add", "worker devbox/fix-login")
 
+	fails("cairn: nothing new within 1s", 124, "wait", "--for", "1")
+	if out, _, _ := run("show", "--json"); !strings.Contains(out, `"state":"unknown"`) || strings.Contains(out, `"since"`) {
+		t.Errorf("an unreachable worker shows as %s", out)
+	}
+
+	working := `{"app":"claude-code","state":"working","updated_at":"` + time.Now().UTC().Format(time.RFC3339) + `"}`
+	answers(working)
+	fails("cairn: nothing new within 1s", 124, "wait", "--for", "1")
+
+	answers(working + `,{"app":"delegate","id":"task","state":"done","msg":"https://github.com/acme/api/pull/12 @ 3f2a1c9: green","updated_at":"2026-12-01T10:30:00.5Z"}`)
 	unwritable, err := os.Open(filepath.Join(dir, "rex"))
 	if err != nil {
 		t.Fatal(err)

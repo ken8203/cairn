@@ -227,17 +227,23 @@ ends. With `--for <seconds>` it gives up after that long: exit 124, and
 | `error` | an `error` report |
 | `exited` | the session's programs have ended |
 | `gone` | no session has that label |
-| `stalled` | the worker's [status](#workers) is `done` without a message, or `idle`, from a report 15 minutes old |
+| `stalled` | the worker's [status](#workers) is `done` without a message, or `idle`, from a report 5 minutes old |
+| `stalled` | the status is `working` from a report 60 minutes old |
+| `unreachable` | the status has been `unknown` for 5 minutes without a break |
 
-A host that can't be reached is no outcome; `cairn wait` keeps asking. The reports are
+Each report restarts those times, so an agent that reports as it goes, as Claude Code does
+at each tool call, is `stalled` while `working` only when one step holds it that long. An
+outage starts when cairn first gets no answer for the worker and ends with any other
+answer; `cairn wait` keeps asking meanwhile, and reports each outage once. The reports are
 those of the session's running terminals, and the `done` and `error` ones left behind by
 programs that have ended, so a worker's last word survives its exit. cairn knows nothing
 of the program that made them.
 
 `worker` is `<host>/<name>`, as on the step. `message` and `kind` (`permission`,
 `question` or `auth`) are the report's, with control characters removed, and `since` is
-when it arrived on the host, which the 30 seconds and 15 minutes count from. Each of the
-three is left out when empty, as all are for `exited` and `gone`.
+when it arrived on the host, which the 30 seconds, 5 and 60 minutes count from; for
+`unreachable` it is when the outage began. Each of the three is left out when empty:
+`exited` and `gone` have none of them, and `unreachable` only `since`.
 
 An outcome is reported once per trail, whichever wait or session sees it: cairn keeps the
 worker, status and `since` of each in `cache/reported/<trail>.json`. It is printed before it

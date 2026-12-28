@@ -114,16 +114,25 @@ func TestWaitOutcomes(t *testing.T) {
 			Outcome{Status: "gone"}, 0},
 		{"a turn ended without a message", func(now time.Time) Status {
 			return reporting(Report{State: "done", Since: now})
-		}, Outcome{Status: "stalled"}, 15 * time.Minute},
+		}, Outcome{Status: "stalled"}, 5 * time.Minute},
 		{"idle", func(now time.Time) Status {
 			return reporting(Report{State: "idle", Since: now})
-		}, Outcome{Status: "stalled"}, 15 * time.Minute},
-		{"working, however long", func(now time.Time) Status {
-			return reporting(Report{State: "working", Since: now.Add(-time.Hour)})
+		}, Outcome{Status: "stalled"}, 5 * time.Minute},
+		{"working for an hour", func(now time.Time) Status {
+			return reporting(Report{State: "working", Message: "make test", Since: now.Add(-59 * time.Minute)})
+		}, Outcome{Status: "stalled", Message: "make test"}, time.Minute},
+		{"working, with a later report that says less", func(now time.Time) Status {
+			old := Report{State: "working", Message: "make test", Since: now.Add(-2 * time.Hour)}
+			late := Report{State: "working", Since: now.Add(-59 * time.Minute)}
+			return Status{State: "working", Message: old.Message, Since: old.Since, Reports: []Report{old, late}}
+		}, Outcome{Status: "stalled", Message: "make test"}, time.Minute},
+		{"working, reported lately", func(now time.Time) Status {
+			return reporting(Report{State: "working", Since: now})
 		}, Outcome{}, 0},
 		{"idle with nothing reported", func(time.Time) Status { return Status{State: "idle"} }, Outcome{}, 0},
-		{"unknown", func(time.Time) Status { return Status{State: Unknown} }, Outcome{}, 0},
-		{"unreachable", nil, Outcome{}, 0},
+		{"a state Rex can't tell", func(time.Time) Status { return Status{State: Unknown} },
+			Outcome{Status: "unreachable"}, 5 * time.Minute},
+		{"a host that can't be reached", nil, Outcome{Status: "unreachable"}, 5 * time.Minute},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -417,4 +426,56 @@ func TestWaitRecordsEveryLeadingPR(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestWaitStalledOncePerReport(t *testing.T) {
+	c, trails, hosts := waiter(t, oneWorker)
+	synctest.Test(t, func(t *testing.T) {
+		report := func() {
+			hosts.set("devbox/a", reporting(Report{State: "working", Since: time.Now()}))
+		}
+		look := func(want string, after time.Duration) {
+			t.Helper()
+			start := time.Now()
+			o := peek(t, c, trails, 2*time.Hour)
+			if o.Status != want || time.Since(start) != after {
+				t.Errorf("got %q after %v, want %q after %v", o.Status, time.Since(start), want, after)
+			}
+		}
+		report()
+		look("stalled", time.Hour)
+		look("", 2*time.Hour)
+		report()
+		look("stalled", time.Hour)
+	})
+}
+
+func TestWaitUnreachableOncePerOutage(t *testing.T) {
+	c, trails, hosts := waiter(t, oneWorker)
+	synctest.Test(t, func(t *testing.T) {
+		worker := trail.Worker{Host: "devbox", Name: "a"}
+		down := time.Now()
+		c.Refresh(true, []trail.Worker{worker})
+		if s := c.Status(worker); s.State != Unknown || !s.Since.IsZero() {
+			t.Errorf("views see %+v", s)
+		}
+		time.Sleep(4 * time.Minute)
+		o := peek(t, c, trails, time.Hour)
+		want := Outcome{Worker: "devbox/a", Host: "devbox", Name: "a", Status: "unreachable", Since: o.Since}
+		if o != want || !o.Since.Equal(down) || time.Since(down) != 5*time.Minute {
+			t.Errorf("got %+v, %v into an outage from %v", o, time.Since(down), down)
+		}
+		if o := peek(t, c, trails, time.Hour); o.Status != "" {
+			t.Errorf("same outage: %+v", o)
+		}
+
+		hosts.set("devbox/a", reporting(Report{State: "working", Since: time.Now()}))
+		c.Refresh(true, []trail.Worker{worker})
+		hosts.drop("devbox/a")
+		time.Sleep(time.Minute)
+		down = time.Now()
+		if o := peek(t, c, trails, time.Hour); o.Status != "unreachable" || !o.Since.Equal(down) || time.Since(down) != 5*time.Minute {
+			t.Errorf("next outage: %+v, %v in", o, time.Since(down))
+		}
+	})
 }

@@ -38,6 +38,7 @@ it prints, then run it again while a worker step is unticked.
 | `partial` | read what is left and decide |
 | `blocked`, `kind` `question` | answer with `cairn worker reply`, or ask the user |
 | `blocked` otherwise, `error`, `exited`, `gone`, `stalled` | `cairn worker read` it, then decide |
+| `unreachable` | run `cairn machines` and wake the machine with the command it shows, or tell the user |
 
 ## Talk to it
 
@@ -121,7 +122,8 @@ on, run `cairn worker signal blocked "<the question>"` and end your turn; the an
 arrives as your next turn. Signal again after every turn that finishes or blocks.
 ```
 
-A worker that never signals only shows as `stalled`, 15 minutes after its turn ends.
+A worker that never signals only shows as `stalled`: 5 minutes after its turn ends, or,
+while something it left running keeps it `working`, after 60 minutes without a report.
 
 ## Add a machine
 
