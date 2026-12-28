@@ -109,6 +109,42 @@ time don't lose one.
 one step and every step done, is left out unless you pass `--all`; a last line counts the
 ones left out.
 
+### Removing trails
+
+A trail stays until `cairn rm` removes it. There is no archive: its notes go with it.
+
+`cairn rm <name>...` removes the trails named and prints `removed <name>` for each. It
+refuses one that isn't finished, naming the steps left, and one with an
+[open question](#asking-the-user), even with every step done. A trail with no steps isn't
+finished either. `--force` removes them all the same. It removes what it can, and exits 1
+if it refused any name or a name is no trail.
+
+`cairn rm --finished` sweeps the finished trails that have no open question. Without
+`--apply` it removes nothing:
+
+```
+keep    login        changed in the last day
+keep    search       this session's trail
+remove  checkout-v2  4/4 steps done
+1 to remove; run again with --apply
+```
+
+A finished trail whose file changed in the last day stays, so a session that just finished
+its work keeps its trail, and so does the calling session's own. A PR merging doesn't
+change the file. With `--apply` each trail is
+judged again right before it is removed, and the last line counts the ones removed, as
+`removed 1`. A trail that can't be removed is left out of the table, its error goes to
+stderr, and the command exits 1.
+
+Both forms ask GitHub for PR states as `ls` does, and ask again about a closed PR, which
+may have been reopened since. A PR cairn knows no state for isn't done.
+
+Removing a trail takes its file, what cairn keeps for it alone
+(`cache/reported/<trail>.json`, `cache/asks/<trail>.json` and their lock files) and the
+marks its open questions left on terminals. Every session on it is left without a trail,
+with its PRs and places, and the name is free for a new trail. Workers and their mailboxes
+stay where they are: [`clean`](#cleaning) them first, or [`prune`](#pruning) later.
+
 ## Asking the user
 
 `cairn ask "<question>"` puts a question only the user can answer on the session's own

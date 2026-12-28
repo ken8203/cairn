@@ -1,12 +1,15 @@
 package session
 
 import (
+	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -417,5 +420,125 @@ func TestNotePaneHolds(t *testing.T) {
 	}
 	if want := []string{"p1", "p2", "p1"}; !slices.Equal(asked, want) {
 		t.Errorf("asked %q, want %q", asked, want)
+	}
+}
+
+func TestRemove(t *testing.T) {
+	s := newStore(t)
+	for key, name := range map[string]string{"s1": "old", "s2": "old", "s3": "other"} {
+		if err := s.Bind(key, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const url = "https://github.com/acme/api/pull/1"
+	at := Place{Dir: "/code/api", Repo: "acme/api", Branch: "feat/x"}
+	if err := s.Record("s1", url, false, "feat/x", at); err != nil {
+		t.Fatal(err)
+	}
+	var caches []string
+	for _, kind := range []string{"reported", "asks"} {
+		dir := filepath.Join(s.Dir, "cache", kind)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range []string{"old.json", ".old.lock", "other.json"} {
+			if err := os.WriteFile(filepath.Join(dir, f), []byte("[]"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		caches = append(caches, filepath.Join(dir, "old.json"), filepath.Join(dir, ".old.lock"))
+	}
+	exists := func(file string) bool { _, err := os.Stat(file); return err == nil }
+	var unmarked []string
+	unmark := func(name string) error { unmarked = append(unmarked, name); return nil }
+
+	refused := errors.New("no")
+	if err := s.Remove("old", func(trail.Content) error { return refused }, unmark); !errors.Is(err, refused) {
+		t.Fatalf("refused: %v", err)
+	}
+	if s.Trail("s1") != "old" || !exists(s.Trails.File("old")) || !exists(caches[0]) || unmarked != nil {
+		t.Fatal("a refused removal changed something")
+	}
+
+	allow := func(trail.Content) error { return nil }
+	if err := s.Remove("old", allow, func(string) error { return refused }); !errors.Is(err, refused) || !exists(s.Trails.File("old")) {
+		t.Fatalf("a removal that fails partway must leave the trail to run again: %v", err)
+	}
+	if err := s.Remove("old", allow, unmark); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range append(caches, s.Trails.File("old")) {
+		if exists(file) {
+			t.Errorf("left %s", file)
+		}
+	}
+	for _, kind := range []string{"reported", "asks"} {
+		if !exists(filepath.Join(s.Dir, "cache", kind, "other.json")) {
+			t.Errorf("removed another trail's %s", kind)
+		}
+	}
+	if !slices.Equal(unmarked, []string{"old"}) {
+		t.Errorf("unmarked %q", unmarked)
+	}
+	if got := s.Attached(); !maps.Equal(got, map[string]int{"other": 1}) {
+		t.Errorf("attached = %v", got)
+	}
+	if st := s.load("s1"); st.Trail != nil || !slices.Equal(st.PRs, []string{url}) || !slices.Equal(st.Places, []Place{at}) {
+		t.Errorf("detached session = %+v", st)
+	}
+	if b, err := os.ReadFile(s.sessionFile("s2")); err != nil || !strings.Contains(string(b), `"trail":null`) {
+		t.Errorf("session file = %s, %v", b, err)
+	}
+
+	for _, name := range []string{"old", "../sessions/s3", ""} {
+		if err := s.Remove(name, allow, unmark); err == nil || err.Error() != name+": no such trail" {
+			t.Errorf("%q: %v", name, err)
+		}
+	}
+	if exists(filepath.Join(s.Dir, "cache", "reported", ".old.lock")) {
+		t.Error("a name that is no trail left a lock")
+	}
+	s.Tab = func() string { return "old" }
+	if err := s.Record("s1", url, true, "", at); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Trail("s1"); got != "old" {
+		t.Errorf("new trail = %q, want the freed name", got)
+	}
+}
+
+func TestRemoveWithAWriterWaiting(t *testing.T) {
+	const url = "https://github.com/acme/api/pull/1"
+	for name, write := range map[string]func(Store) error{
+		"use":    func(s Store) error { return s.Bind("s1", "t") },
+		"record": func(s Store) error { return s.Trails.Add("t", true, url) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newStore(t)
+			if _, err := s.Trails.Create("t"); err != nil {
+				t.Fatal(err)
+			}
+			wrote := make(chan error, 1)
+			during := func(trail.Content) error {
+				go func() { wrote <- write(s) }()
+				time.Sleep(50 * time.Millisecond) // let the writer reach the trail
+				return nil
+			}
+			if err := s.Remove("t", during, func(string) error { return nil }); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-wrote; err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(s.Trails.File("t")); err != nil {
+				t.Fatalf("the writer's trail: %v", err)
+			}
+			if name == "use" && s.Trail("s1") != "t" {
+				t.Errorf("session on %q", s.Trail("s1"))
+			}
+			if name == "record" && !slices.Equal(s.Trails.URLs("t"), []string{url}) {
+				t.Errorf("trail PRs = %q", s.Trails.URLs("t"))
+			}
+		})
 	}
 }

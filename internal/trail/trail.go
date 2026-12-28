@@ -146,8 +146,10 @@ func (s Store) Create(name string) (bool, error) {
 // lock takes an advisory lock on a sibling of the trail, since the trail itself is
 // replaced on every write.
 func (s Store) lock(name string) (unlock func(), err error) {
-	return Lock(filepath.Join(s.Dir, "."+name+".lock"))
+	return Lock(lockFile(s.Dir, name))
 }
+
+func lockFile(dir, name string) string { return filepath.Join(dir, "."+name+".lock") }
 
 func Lock(file string) (unlock func(), err error) {
 	for {
@@ -159,7 +161,7 @@ func Lock(file string) (unlock func(), err error) {
 			f.Close()
 			return nil, err
 		}
-		// flock locks the open file, not its path: a waiter may get one since deleted.
+		// flock locks the open file, not its path: a waiter may get one that Discard deleted.
 		held, heldErr := f.Stat()
 		now, nowErr := os.Stat(file)
 		if heldErr == nil && nowErr == nil && os.SameFile(held, now) {
@@ -172,16 +174,90 @@ func Lock(file string) (unlock func(), err error) {
 	}
 }
 
+// Hold creates the trail if it is missing and locks it, so Remove waits for unlock.
+func (s Store) Hold(name string) (unlock func(), err error) {
+	if _, err := s.Create(name); err != nil {
+		return nil, err
+	}
+	if unlock, err = s.lock(name); err != nil {
+		return nil, err
+	}
+	// Again, as a Remove may have finished in between.
+	if _, err := s.Create(name); err != nil {
+		unlock()
+		return nil, err
+	}
+	return unlock, nil
+}
+
+// Discard deletes dir/name+ext and its lock file, under that lock, once before returns nil.
+func Discard(dir, name, ext string, before func() error) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	lock := lockFile(dir, name)
+	unlock, err := Lock(lock)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := before(); err != nil {
+		return err
+	}
+	for _, file := range []string{filepath.Join(dir, name+ext), lock} {
+		if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+// Remove deletes a trail once check, which sees it under its lock, returns nil.
+func (s Store) Remove(name string, check func(Content) error) error {
+	if err := s.Check(name); err != nil {
+		return err
+	}
+	return Discard(s.Dir, name, ".md", func() error {
+		lines, err := s.lines(name)
+		if err != nil {
+			return err
+		}
+		return check(parse(lines))
+	})
+}
+
+// Check errors unless name is a trail; a valid one is safe to build a path from.
+func (s Store) Check(name string) error {
+	// Not a stat, which on a case-insensitive filesystem finds a trail under another name,
+	// one that its sessions don't have.
+	if !ValidName(name) || !slices.Contains(s.Names(), name) {
+		return noTrail(name)
+	}
+	return nil
+}
+
+func noTrail(name string) error { return fmt.Errorf("%s: no such trail", name) }
+
+func (s Store) lines(name string) ([]string, error) {
+	lines, err := readLines(s.File(name))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, noTrail(name)
+	}
+	return lines, err
+}
+
 func (s Store) update(name string, edit func([]string) ([]string, error)) error {
 	unlock, err := s.lock(name)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	lines, err := readLines(s.File(name))
-	if errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("%s: no such trail", name)
-	}
+	return s.rewrite(name, edit)
+}
+
+// rewrite is update for a caller that holds the lock.
+func (s Store) rewrite(name string, edit func([]string) ([]string, error)) error {
+	lines, err := s.lines(name)
 	if err != nil {
 		return err
 	}
@@ -320,8 +396,12 @@ func (s Store) Load(name string) (steps []Step, notes []string) {
 	return c.Steps, c.Notes
 }
 
-func (s Store) Read(name string) (c Content) {
+func (s Store) Read(name string) Content {
 	lines, _ := readLines(s.File(name))
+	return parse(lines)
+}
+
+func parse(lines []string) (c Content) {
 	for _, m := range matches(lines) {
 		c.Steps = append(c.Steps, m.Step)
 	}
@@ -350,10 +430,12 @@ func (s Store) URLs(name string) []string {
 }
 
 func (s Store) Add(name string, next bool, steps ...string) error {
-	if _, err := s.Create(name); err != nil {
+	unlock, err := s.Hold(name)
+	if err != nil {
 		return err
 	}
-	return s.update(name, func(lines []string) ([]string, error) {
+	defer unlock()
+	return s.rewrite(name, func(lines []string) ([]string, error) {
 		has := map[string]bool{}
 		for _, m := range stepLines(lines) {
 			has[refPattern.FindString(m[2])] = true
@@ -560,12 +642,15 @@ func (s Store) Note(name, text string) error {
 	}
 	defer unlock()
 	line := noteLine(text)
-	lines, _ := readLines(s.File(name))
+	lines, err := s.lines(name)
+	if err != nil {
+		return err
+	}
 	// Written at the end of the file, it would join a last section of questions.
 	if start, end := needsSection(lines); start < end && end == len(lines) {
 		line = "\n" + notesHeading + "\n" + line
 	}
-	f, err := os.OpenFile(s.File(name), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
+	f, err := os.OpenFile(s.File(name), os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
 		return err
 	}

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	json "encoding/json/v2"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -144,9 +145,11 @@ func readName(file string) string {
 }
 
 func (s Store) Bind(key, name string) error {
-	if _, err := s.Trails.Create(name); err != nil {
+	unlock, err := s.Trails.Hold(name)
+	if err != nil {
 		return err
 	}
+	defer unlock()
 	return s.update(key, func(st *state) { st.Trail = &name })
 }
 
@@ -358,6 +361,43 @@ func (s Store) sessions() map[string]state {
 		out[strings.TrimSuffix(filepath.Base(f), ".json")] = readState(f)
 	}
 	return out
+}
+
+// Remove deletes a trail and its caches and detaches its sessions, once check, run under
+// the trail's lock, returns nil. unmark clears its questions' marks from terminals.
+func (s Store) Remove(name string, check func(trail.Content) error, unmark func(name string) error) error {
+	if err := s.Trails.Check(name); err != nil {
+		return err
+	}
+	cache := filepath.Join(s.Dir, "cache")
+	// `cairn wait` takes this lock and then the trail's, so take them in that order.
+	return trail.Discard(filepath.Join(cache, "reported"), name, ".json", func() error {
+		return s.Trails.Remove(name, func(c trail.Content) error {
+			if err := check(c); err != nil {
+				return err
+			}
+			if err := errors.Join(s.detach(name), unmark(name)); err != nil {
+				return err
+			}
+			return trail.Discard(filepath.Join(cache, "asks"), name, ".json", func() error { return nil })
+		})
+	})
+}
+
+func (s Store) detach(name string) error {
+	on := func(st state) bool { return st.Trail != nil && *st.Trail == name }
+	var errs []error
+	for key, st := range s.sessions() {
+		if !on(st) {
+			continue
+		}
+		errs = append(errs, s.update(key, func(st *state) {
+			if on(*st) {
+				st.Trail = nil
+			}
+		}))
+	}
+	return errors.Join(errs...)
 }
 
 func (s Store) TouchedBy() map[string][]string {

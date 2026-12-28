@@ -694,6 +694,37 @@ func progress(ss []step) (finished, total int, next *step) {
 	return finished, len(ss), next
 }
 
+func isFinished(ss []step) bool {
+	_, total, next := progress(ss)
+	return total > 0 && next == nil
+}
+
+// Left names the steps and questions still open, going by cached PR states.
+func (a App) Left(c trail.Content) string {
+	ss := a.withStates(withoutState(c.Steps))
+	var left []string
+	if !isFinished(ss) {
+		for _, s := range ss {
+			switch {
+			case s.done():
+			case s.Kind == trail.PRStep:
+				left = append(left, trail.Ref(s.Value))
+			case s.Kind == trail.WorkerStep:
+				left = append(left, s.Worker.String())
+			default:
+				left = append(left, strconv.Quote(trail.StripControl(s.Value)))
+			}
+		}
+		if len(ss) == 0 {
+			left = append(left, "it has no steps")
+		}
+	}
+	for _, q := range c.Questions {
+		left = append(left, "the question "+strconv.Quote(q.Text))
+	}
+	return strings.Join(left, ", ")
+}
+
 func (a App) withStates(ss []step) []step {
 	for i, s := range ss {
 		if s.Kind == trail.PRStep {
@@ -828,8 +859,9 @@ func (a App) List(all bool) string {
 	var b strings.Builder
 	hidden := 0
 	for _, name := range names {
-		finished, total, next := progress(a.withStates(stepsOf[name]))
-		if !all && total > 0 && next == nil {
+		ss := a.withStates(stepsOf[name])
+		done, total, next := progress(ss)
+		if !all && isFinished(ss) {
 			hidden++
 			continue
 		}
@@ -845,7 +877,7 @@ func (a App) List(all bool) string {
 		if n := attached[name]; n > 0 {
 			suffix = "  " + dim(fmt.Sprintf("%d session(s)", n))
 		}
-		fmt.Fprintf(&b, "\x1b[1m%-*s\x1b[0m %5s  %s%s\n", lsNameWidth, name, fmt.Sprintf("%d/%d", finished, total), desc, suffix)
+		fmt.Fprintf(&b, "\x1b[1m%-*s\x1b[0m %5s  %s%s\n", lsNameWidth, name, fmt.Sprintf("%d/%d", done, total), desc, suffix)
 	}
 	if hidden > 0 {
 		fmt.Fprintln(&b, dim(fmt.Sprintf("finished trails hidden: %d (`cairn ls --all` shows them)", hidden)))
