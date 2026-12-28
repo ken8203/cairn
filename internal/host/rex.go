@@ -84,11 +84,9 @@ func rexWindow(block string) string {
 	if len(id) < rexDefaultSuffix {
 		return ""
 	}
-	var w struct {
-		Label string `json:"label"`
-	}
+	var w rexWindowView
 	decode(&w, rexBin(), "window", "inspect", id, "--json")
-	if w.Label == "Window "+id[len(id)-rexDefaultSuffix:] {
+	if w.worker() || w.Label == "Window "+id[len(id)-rexDefaultSuffix:] {
 		return ""
 	}
 	return w.Label

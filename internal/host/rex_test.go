@@ -33,6 +33,8 @@ func TestRexTab(t *testing.T) {
 	for window, want := range map[string]string{
 		"Window 0c450b66": "",
 		"checkout v2":     "checkout v2",
+		"delegate":        "",
+		"delegate-2":      "",
 	} {
 		clearEnv(t)
 		t.Setenv("REX_BLOCK", "block:b1")

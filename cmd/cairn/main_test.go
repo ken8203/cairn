@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/ken8203/cairn/internal/github"
+	"github.com/ken8203/cairn/internal/host"
 	"github.com/ken8203/cairn/internal/trail"
 	"github.com/ken8203/cairn/internal/ui"
 	"github.com/ken8203/cairn/internal/worker"
@@ -191,6 +192,30 @@ func TestRecord(t *testing.T) {
 	}
 	if sessions.Trail(session) != "" {
 		t.Error("unknown PR started a trail")
+	}
+}
+
+func TestRecordFromWorkerWindow(t *testing.T) {
+	const url = "https://github.com/acme/api/pull/12"
+	app := testApp(t, map[string]github.PR{url: {Number: 12, State: "OPEN", Head: "feat/login"}})
+	app.Sessions.Tab = host.Tab
+	t.Setenv("REX_BLOCK", "block:b1")
+	rex := t.TempDir()
+	if err := os.WriteFile(filepath.Join(rex, "rex"), []byte(`#!/bin/sh
+case "$1" in
+block) echo '{"block":{"window_id":"window:01a1-af47-e30c450b66"}}' ;;
+window) echo '{"label":"delegate"}' ;;
+esac
+`), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", rex+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	if err := record(app, "s1", recordArgs([]string{"--own", url})); err != nil {
+		t.Fatal(err)
+	}
+	if got := app.Sessions.Trail("s1"); got != "feat-login" {
+		t.Errorf("session trail = %q", got)
 	}
 }
 

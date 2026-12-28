@@ -741,7 +741,7 @@ cairn knows the panes of these terminals, checked in this order:
 | Host | Pane key | Tab | Label |
 | --- | --- | --- | --- |
 | Herdr.app | `hc-<address>.<core-id>` from `$HC_TERMINAL_ID` and `hc server status --json`'s `core.id`, titles and labels from the `hc` CLI | the app tab in the same `where` label, unless still its number | the app space in `hc get`'s `where` label |
-| Rex | `rex-<block id>` from `$REX_BLOCK` | the label of the window holding the block, unless still Rex's `Window <last 8 of its id>` | the Rex session's label |
+| Rex | `rex-<block id>` from `$REX_BLOCK` | the label of the window holding the block, unless still Rex's `Window <last 8 of its id>` or a worker window's (starting `delegate`) | the Rex session's label |
 
 Titles come from each host's CLI and are blank when it can't answer.
 
@@ -769,9 +769,11 @@ A session that touches a PR already on another trail does not join it. When a se
 without a trail opens or pushes its own PR, cairn starts a trail for it, named after the
 pane's tab when you named it, else the PR's branch, else the host's label (both above),
 else `trail-<key>`, with `-2`, `-3`, … added if that name is taken. A tab holds one piece
-of work, while a label such as a Rex session's is shared by every tab in it. A name from a
-tab, branch or label is made to fit rather than refused: other characters become `-`, the
-ones it can't start with are dropped, and a name with nothing left is passed over.
+of work, while a label such as a Rex session's is shared by every tab in it. A
+[worker](#dispatching-workers)'s window is named `delegate` by cairn, not by you, so a
+worker's trail is named after its branch. A name from a tab, branch or label is made to
+fit rather than refused: other characters become `-`, the ones it can't start with are
+dropped, and a name with nothing left is passed over.
 
 ## State
 
