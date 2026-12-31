@@ -71,6 +71,15 @@ func TestRexPanel(t *testing.T) {
 	}
 }
 
+// Rex leaves these out of an init.lua action, though a rex do script has them.
+func TestRexPanelLuaRunsInAction(t *testing.T) {
+	for _, name := range []string{"rex.sleep", "rex.wait", "rex.after", "rex.every", "rex.stop"} {
+		if strings.Contains(rexPanelLua, name+"(") {
+			t.Errorf("rex.lua calls %s, which an init.lua action lacks", name)
+		}
+	}
+}
+
 func TestRexNamePanel(t *testing.T) {
 	for label, want := range map[string][]string{
 		"cairn":                   {"rex block inspect block:b1 --json", "rex block rename block:b1 cairn · checkout-v2 3/8"},

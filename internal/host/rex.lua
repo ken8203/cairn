@@ -100,7 +100,8 @@ local function toggle(args)
     local beside = top
     while beside.split do beside = beside.split.before end
     for _ = 1, 20 do
-      rex.sleep(0.05)
+      -- An init.lua action has no rex.sleep; only a rex do script does.
+      rex.exec{ "/bin/sleep", "0.05" }
       local root = tiled()
       if not root or not root.split then break end
       if math.abs(root.split.ratio - (1 - dock_share)) > 0.01 then
